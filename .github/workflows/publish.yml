@@ -233,7 +233,7 @@ jobs:
               "Install it from the [PowerShell Gallery](https://www.powershellgallery.com/packages/ElektoCronPosh/$version):"
               ''
               "${fence}powershell"
-              "Install-PSResource ElektoCronPosh -Version $version"
+              "Install-PSResource ElektoCronPosh -Version $version -Repository PSGallery"
               $fence
               ''
               'Without access to the Gallery, extract `' + $zip + '` into a folder listed in `$env:PSModulePath`.' +

@@ -10,7 +10,7 @@
     Test-CronSchedule -Path ./schedule.xml
     Get-CronOccurrence -Path ./schedule.xml -Days 10
 
-  The calendar needs the ElektoCalendarPosh module: Install-PSResource ElektoCalendarPosh
+  The calendar needs the ElektoCalendarPosh module: Install-PSResource ElektoCalendarPosh -Repository PSGallery
 
   xsi:noNamespaceSchemaLocation is only for the editor (completion and validation as you type); the
   module always validates against its own schema.

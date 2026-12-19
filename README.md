@@ -1,5 +1,12 @@
 # ElektoCronPosh
 
+[![CI](https://github.com/elekto-com-br/ElektoCronPosh/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/elekto-com-br/ElektoCronPosh/actions/workflows/ci.yml)
+[![Tests on Windows](https://img.shields.io/github/check-runs/elekto-com-br/ElektoCronPosh/main?nameFilter=Build%20%26%20Test%20%28windows-latest%29&label=tests%20on%20Windows)](https://github.com/elekto-com-br/ElektoCronPosh/actions/workflows/ci.yml)
+[![Tests on Linux](https://img.shields.io/github/check-runs/elekto-com-br/ElektoCronPosh/main?nameFilter=Build%20%26%20Test%20%28ubuntu-latest%29&label=tests%20on%20Linux)](https://github.com/elekto-com-br/ElektoCronPosh/actions/workflows/ci.yml)
+[![PowerShell Gallery](https://img.shields.io/powershellgallery/v/ElektoCronPosh?label=PowerShell%20Gallery)](https://www.powershellgallery.com/packages/ElektoCronPosh)
+[![PowerShell Gallery Downloads](https://img.shields.io/powershellgallery/dt/ElektoCronPosh)](https://www.powershellgallery.com/packages/ElektoCronPosh)
+[![License](https://img.shields.io/github/license/elekto-com-br/ElektoCronPosh)](LICENSE)
+
 The poor man's job scheduler: cron expressions in one XML file, run by PowerShell, on Windows and Linux.
 
 It is for sysadmins and DevOps people who have a handful of jobs on a machine and want them in a text
@@ -83,7 +90,7 @@ editor.
 Requires PowerShell 7.6 or later (`pwsh`). Windows PowerShell 5.1 (`powershell.exe`) is not supported.
 
 ```powershell
-Install-PSResource ElektoCronPosh -Scope AllUsers
+Install-PSResource ElektoCronPosh -Repository PSGallery -Scope AllUsers
 ```
 
 Install it for all users: the scheduler usually runs under a service account, which does not see the
@@ -97,7 +104,7 @@ Two other modules are optional, and only needed by a schedule that uses them:
 | [ElektoMailPosh](https://github.com/elekto-com-br/ElektoMailPosh) | [Failures by email](#when-something-fails): the `Mail` of `OnFailure` |
 
 ```powershell
-Install-PSResource ElektoCalendarPosh, ElektoMailPosh -Scope AllUsers
+Install-PSResource ElektoCalendarPosh, ElektoMailPosh -Repository PSGallery -Scope AllUsers
 ```
 
 ## Quick Start
@@ -765,6 +772,25 @@ Each one has full help: `Get-Help Invoke-CronJob -Full`.
 
 The format of the schedule file and the commands only change in compatible ways within a major version. The
 files in the `stateDirectory` are internal: read them through the commands.
+
+## Security
+
+Every release is built by
+[a public workflow](https://github.com/elekto-com-br/ElektoCronPosh/blob/main/.github/workflows/publish.yml),
+from a commit of `main` that passed the tests on Windows and Linux, in a job with no third-party tools. A person
+approves each publication, with a one-time code. The package has no dependencies and no binaries.
+
+The package carries a build provenance attestation. To check the one that the Gallery serves:
+
+```powershell
+Invoke-WebRequest https://www.powershellgallery.com/api/v2/package/ElektoCronPosh/1.0.0 -OutFile ElektoCronPosh.nupkg
+gh attestation verify ElektoCronPosh.nupkg --repo elekto-com-br/ElektoCronPosh
+```
+
+The files are not Authenticode signed. In production, pin the version you install.
+
+Found a vulnerability? [Report it privately](https://github.com/elekto-com-br/ElektoCronPosh/security/advisories/new),
+not in an issue.
 
 ## Development
 

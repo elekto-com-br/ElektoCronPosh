@@ -157,6 +157,6 @@ function Import-CronCompanion {
     }
     catch {
         throw ("$Purpose the $Name module, $MinimumVersion or later, and it could not be loaded by $(Get-CronAccount). " +
-            "Install it with: Install-PSResource $Name -Scope AllUsers. ($(Get-CronErrorMessage $_))")
+            "Install it with: Install-PSResource $Name -Repository PSGallery -Scope AllUsers. ($(Get-CronErrorMessage $_))")
     }
 }
