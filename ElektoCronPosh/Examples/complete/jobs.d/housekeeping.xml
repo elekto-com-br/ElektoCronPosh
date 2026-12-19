@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  An included file: it only has Executables and Jobs. The executables, the calendars and the defaults of the
+  main file are available here; relative paths start from the directory of this file.
+
+  Check it alone with: Test-CronSchedule -Path ./jobs.d/housekeeping.xml -Included
+-->
+<Schedule version="1"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/elekto-com-br/ElektoCronPosh/main/ElektoCronPosh/Schemas/ElektoCron.xsd">
+  <Jobs>
+    <!-- Work that can wait: if the machine was off at 2 AM on Sunday, it still runs until noon -->
+    <Job id="weekly-cleanup" cron="0 2 * * SUN" executable="pwsh" maxDelay="10:00:00"
+         arguments='../scripts/hello.ps1 -Message "Weekly cleanup"' />
+  </Jobs>
+</Schedule>

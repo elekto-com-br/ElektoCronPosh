@@ -1,0 +1,14 @@
+# Created by running the sample schedules
+logs/
+state/
+*.log
+
+# Test results
+testResults.xml
+coverage.xml
+
+# The package staged by Build.ps1
+out/
+
+# Local working notes
+.claude/

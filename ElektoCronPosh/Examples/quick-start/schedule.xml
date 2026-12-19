@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A schedule to start from, written by New-CronSchedule. Its jobs only take a few seconds and write something
+  to the log: replace them with yours.
+
+    Test-CronSchedule ./schedule.xml                            What is wrong, if anything
+    Get-CronOccurrence ./schedule.xml -Days 7                   When each job will run
+    Invoke-CronJob ./schedule.xml morning-download -Verbose     Runs a job, here and now
+    Invoke-CronScheduler ./schedule.xml -Continuous -Verbose    Runs the schedule on the console
+    Get-CronJob ./schedule.xml                                  How each job is doing
+
+  Everything that fits in this file: Get-Help about_ElektoCronPosh
+-->
+<Schedule version="1"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/elekto-com-br/ElektoCronPosh/main/ElektoCronPosh/Schemas/ElektoCron.xsd">
+
+  <!-- The logs and the state go to the folders logs and state, next to this file -->
+  <Settings logRetentionDays="30" />
+
+  <!-- For every job that does not say otherwise -->
+  <Defaults timeout="00:30:00" />
+
+  <!-- What the jobs run. The arguments of the job come after these -->
+  <Executables>
+    <Executable name="pwsh" path="pwsh" arguments="-NoProfile -NonInteractive -ExecutionPolicy Bypass -File"
+                outputEncoding="utf-8" />
+  </Executables>
+
+  <Jobs>
+    <!-- Every five minutes -->
+    <Job id="disk-check" cron="*/5 * * * *" executable="pwsh" arguments="scripts/Test-DiskSpace.ps1" />
+
+    <!-- Monday to Friday, at 7 AM. The first attempt fails on purpose, and the second one works -->
+    <Job id="morning-download" cron="0 7 * * MON-FRI" executable="pwsh" arguments="scripts/Get-DailyFile.ps1"
+         retries="2" retryInterval="00:00:05" />
+
+    <!-- Every day at 10:30 PM. An argument with spaces goes in double quotes -->
+    <Job id="nightly-backup" cron="30 22 * * *" executable="pwsh"
+         arguments='scripts/Backup-Database.ps1 -Name "Main database"' timeout="02:00:00" />
+
+    <!-- Sunday at midnight, or until noon if the machine was off -->
+    <Job id="weekly-cleanup" cron="@weekly" executable="pwsh" arguments="scripts/Remove-OldFile.ps1 -Days 30"
+         maxDelay="12:00:00" />
+  </Jobs>
+</Schedule>

@@ -1,0 +1,202 @@
+TOPIC
+    about_ElektoCronPosh
+
+SHORT DESCRIPTION
+    A small job scheduler driven by one XML file with cron expressions.
+
+LONG DESCRIPTION
+    The Windows Task Scheduler, cron or systemd calls Invoke-CronScheduler every few minutes. Each call
+    reads the schedule file, starts the jobs that came due since the previous call, each in a pwsh of its
+    own, and ends. This page has the whole format of the file and its rules.
+
+  A COMPLETE EXAMPLE
+
+    <?xml version="1.0" encoding="utf-8"?>
+    <Schedule version="1">
+      <Settings logDirectory="logs" stateDirectory="state" logRetentionDays="90" historyRuns="50" />
+
+      <OnFailure reasons="Timeout NotStarted Interrupted Missed" repeatInterval="06:00:00">
+        <Run executable="pwsh" arguments="Send-Alert.ps1" />
+        <Mail to="ops@example.com" account="alerts" />
+      </OnFailure>
+
+      <Defaults timeout="01:00:00" retries="0" retryInterval="00:05:00" maxDelay="00:15:00"
+                allowOverlap="false" successExitCodes="0" />
+
+      <Calendars>
+        <Calendar name="br" holidays="calendars/br.txt" weekend="Saturday Sunday" />
+      </Calendars>
+
+      <Executables>
+        <Executable name="pwsh" path="pwsh" arguments="-NoProfile -NonInteractive -File" outputEncoding="utf-8" />
+        <Executable name="robocopy" path="robocopy.exe" successExitCodes="0 1 2 3" workingDirectory="D:\Files" />
+      </Executables>
+
+      <Jobs>
+        <Include path="jobs.d/*.xml" />
+        <Job id="nightly-export" cron="0 22 * * 1-5" executable="pwsh" arguments='Export-Data.ps1 -Name "All items"'
+             timeout="02:00:00" retries="2" description="Exports the day" />
+        <Job id="morning-report" cron="0 7 * * *" calendar="br" when="DayAfterBusinessDay" executable="pwsh"
+             arguments="Send-Report.ps1" />
+        <Job id="month-close" cron="0 20 * * *" calendar="br" businessDayOfMonth="-1" executable="pwsh"
+             arguments="Close-Month.ps1" maxDelay="04:00:00" />
+        <Job id="paused" cron="@daily" executable="robocopy" arguments="A B /MIR" enabled="false" />
+      </Jobs>
+    </Schedule>
+
+  RULES OF THE FILE
+
+    - Only Jobs is required. Attributes that do not exist are errors.
+    - Durations are hh:mm:ss or d.hh:mm:ss. A bare number is an error.
+    - Names and ids take letters, digits, '.', '_' and '-'. Ids are unique, whatever the case.
+    - Relative paths start from the directory of the file where they are written. %VARIABLE% is expanded,
+      on every system.
+    - The arguments of the job come after those of the executable. Quotes follow the Windows command line
+      rules, on every system: double quotes around an argument with spaces.
+    - There is no shell in between: for a pipe or a redirection, run a shell or a script.
+
+  ATTRIBUTES
+
+    Settings
+      logDirectory       Daily logs. Default: logs
+      stateDirectory     What the scheduler keeps between calls. Default: state
+      logRetentionDays   Deletes older logs; 0 keeps them all. Default: 0
+      historyRuns        Runs of each job kept for Get-CronHistory. Default: 50
+
+    OnFailure (with a Run, a Mail or both)
+      reasons            Any of ExitCode Timeout NotStarted Interrupted Missed Calendar Include.
+                         Default: all
+      repeatInterval     The same failure is not told again within this time. Default: 1.00:00:00
+      Run                executable (required) and arguments. The program gets ELEKTOCRON_REASON,
+                         ELEKTOCRON_MESSAGE, ELEKTOCRON_JOB_ID, ELEKTOCRON_SCHEDULED_TIME,
+                         ELEKTOCRON_EXIT_CODE, ELEKTOCRON_FAILURES (in a row), ELEKTOCRON_SCHEDULE and
+                         ELEKTOCRON_LOG
+      Mail               to (separated by commas) and account. Needs the ElektoMailPosh module
+
+    Defaults, and Job, which overrides them
+      timeout            Of each attempt; then the program is killed. Default: 1.00:00:00
+      retries            Extra attempts after a failure. Default: 0
+      retryInterval      Wait between attempts. Default: 00:01:00
+      maxDelay           How late the job may still start after downtime; at least twice the interval
+                         between calls, at most 31 days. Default: 00:15:00
+      allowOverlap       Whether to start while the previous run is still going. Default: false
+      successExitCodes   Separated by spaces. Default: 0
+
+    Calendar (worked out by the ElektoCalendarPosh module, which has to be installed)
+      name               Required
+      holidays           Text file with one yyyy-MM-dd per line. The calendar covers the period from its
+                         first to its last date; jobs do not run outside it
+      weekend            Names of days. Default: what the file says, or Saturday Sunday
+      description        Free text
+
+    Executable
+      name               Required
+      path               Required. A bare name (pwsh) is looked up in the PATH
+      arguments          Come before those of the job
+      workingDirectory   Default: the directory of the file of the job
+      outputEncoding     Of the output of the program, such as utf-8. Default: that of the console
+      successExitCodes   Over those of Defaults
+      description        Free text
+
+    Include
+      path               Another file, or several with wildcards in the file name
+      description        Free text
+
+    Job
+      id                 Required
+      cron               Required
+      executable         Required. The name of an Executable
+      arguments          Arguments of the job
+      enabled            With false, it only runs when asked for. Default: true
+      workingDirectory   Over that of the executable
+      calendar           Names of calendars. With several, a business day has to be one in all of them
+      when               What the calendar does with the day of the cron expression. BusinessDay: runs only
+                         if it is one. NextOrSameBusinessDay, PreviousOrSameBusinessDay: if it is not one, the
+                         run moves. NonBusinessDay: runs only if it is not one. DayBeforeBusinessDay,
+                         DayAfterBusinessDay: runs only if the day after it, or before it, is one.
+                         Default: BusinessDay
+      businessDayOfMonth 1 is the first business day of the month, -1 the last
+      addDays            Runs so many days after the day found so far, or before it when negative
+      addBusinessDays    The same, counting only business days
+      description        Free text
+
+  CRON EXPRESSIONS
+
+    minute (0-59) hour (0-23) day of month (1-31) month (1-12 or JAN-DEC) day of week (0-7 or SUN-SAT)
+
+    Each field takes *, a value, a list (1,3,5), a range (1-5) and a step (*/10, 0-30/5). There is no field
+    for seconds.
+
+    @hourly   0 * * * *    Every hour, at minute 0
+    @daily    0 0 * * *    Every day at 00:00
+    @weekly   0 0 * * 0    Sunday at 00:00
+    @monthly  0 0 1 * *    The 1st of the month at 00:00
+    @yearly   0 0 1 1 *    January 1st at 00:00
+
+    As in cron, when both the day of month and the day of week are given, one of them is enough:
+    0 9 1-7 * MON runs on the first seven days and on every Monday, and not on the first Monday.
+
+    Beyond cron, the day of week takes WED#2, the second Wednesday of the month (1 to 5), and FRIL, the last
+    Friday. The first Monday is 0 9 * * MON#1. Only with names, never 3#2 or 5L.
+
+    Times are local. A job starts at the first call of the scheduler after its time.
+
+  WHICH DAY, WITH A CALENDAR
+
+    The cron expression gives a day, then the calendar (when) accepts, refuses or moves it, and then addDays or
+    addBusinessDays count from there. The time is always that of the cron expression.
+
+    The second Wednesday of the month, or the next business day
+      cron="0 9 * * WED#2" calendar="br" when="NextOrSameBusinessDay"
+    The day after the last Friday, or after the previous business day if that Friday is a holiday
+      cron="0 7 * * FRIL" calendar="br" when="PreviousOrSameBusinessDay" addDays="1"
+    Two business days after the third Friday
+      cron="0 9 * * FRI#3" calendar="br" when="NextOrSameBusinessDay" addBusinessDays="2"
+    The 5th, or the next business day
+      cron="0 9 5 * *" calendar="br" when="NextOrSameBusinessDay"
+    The morning after the last business day of the month
+      cron="0 7 * * *" calendar="br" businessDayOfMonth="-1" addDays="1"
+    Every morning after a business day
+      cron="0 7 * * *" calendar="br" when="DayAfterBusinessDay"
+
+  INCLUDED FILES
+
+    They have the same root and only Executables and Jobs. They inherit the executables, the calendars and
+    the Defaults of the main file, and can replace an executable for their own jobs. One that is missing or
+    invalid stops only its own jobs. Check one alone with Test-CronSchedule -Included.
+
+  ENVIRONMENT OF THE PROGRAMS
+
+    ELEKTOCRON_SCHEDULE, ELEKTOCRON_JOB_ID, ELEKTOCRON_SCHEDULED_TIME (when it was due, which may be on the
+    previous day), ELEKTOCRON_ATTEMPT and ELEKTOCRON_DEADLINE (when it will be killed). Times are local, as
+    yyyy-MM-ddTHH:mm:ss.
+
+  WITHOUT TOUCHING THE FILE
+
+    Disable-CronJob keeps a job from starting on this machine, until Enable-CronJob. Request-CronJob has it
+    started at the next call of the scheduler, with the account of the scheduler. Any account that can read
+    and write in the stateDirectory can use them.
+
+EXAMPLES
+    New-CronSchedule D:\Jobs                              A schedule to start from, with demo jobs
+    Test-CronSchedule ./schedule.xml                      What is wrong, all at once
+    Get-CronOccurrence ./schedule.xml -Days 10            When each job will run
+    Invoke-CronJob ./schedule.xml nightly-export -Verbose Runs a job now, here
+    Request-CronJob ./schedule.xml nightly-export         Runs a job at the next call of the scheduler
+    Disable-CronJob ./schedule.xml nightly-export         Keeps a job from starting
+    Register-CronSchedulerTask ./schedule.xml             Puts it to work, on Windows
+    Get-CronJob ./schedule.xml                            Last result and next run of each job
+    Get-CronHistory ./schedule.xml -Last 5                Last runs
+    Get-CronStatus ./schedule.xml                         Whether all is well
+
+NOTES
+    The module comes with a complete sample, in its Examples folder, and with the schema, in its Schemas folder,
+    which documents each attribute in the editor.
+
+SEE ALSO
+    New-CronSchedule
+    Invoke-CronScheduler
+    Invoke-CronJob
+    Request-CronJob
+    Test-CronSchedule
+    https://github.com/elekto-com-br/ElektoCronPosh

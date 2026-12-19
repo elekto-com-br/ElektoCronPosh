@@ -1,0 +1,38 @@
+# Brazilian national (bank) holidays, 2026 and 2027. Sample file, in the format of ElektoCalendarPosh.
+#
+# One yyyy-MM-dd date per line; the rest of the line is a free description; '#' starts a comment.
+# Weekends need not be listed: the calendar already treats them as non-working days.
+#
+# The calendar covers the period from the first to the last date here, which is why the list ends with
+# the first holiday of 2028. After it, the jobs that depend on the calendar stop running, and the log
+# says why, until the next holidays are added. Test-CronSchedule warns 90 days ahead.
+
+2026-01-01  New Year's Day
+2026-02-16  Carnival
+2026-02-17  Carnival
+2026-04-03  Good Friday
+2026-04-21  Tiradentes Day
+2026-05-01  Labour Day
+2026-06-04  Corpus Christi
+2026-09-07  Independence Day
+2026-10-12  Our Lady of Aparecida
+2026-11-02  All Souls' Day
+2026-11-15  Republic Day
+2026-11-20  Black Consciousness Day
+2026-12-25  Christmas Day
+
+2027-01-01  New Year's Day
+2027-02-08  Carnival
+2027-02-09  Carnival
+2027-03-26  Good Friday
+2027-04-21  Tiradentes Day
+2027-05-01  Labour Day
+2027-05-27  Corpus Christi
+2027-09-07  Independence Day
+2027-10-12  Our Lady of Aparecida
+2027-11-02  All Souls' Day
+2027-11-15  Republic Day
+2027-11-20  Black Consciousness Day
+2027-12-25  Christmas Day
+
+2028-01-01  New Year's Day

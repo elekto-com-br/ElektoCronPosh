@@ -1,0 +1,114 @@
+name: Publish to PowerShell Gallery
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  # Everything that runs third-party code (the test tools) runs here, without the Gallery API key
+  build:
+    name: Validate & Stage
+    runs-on: ubuntu-latest
+
+    steps:
+      # Actions are pinned by commit, tools by exact version: nothing new runs here unreviewed
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Extract version from tag
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
+        shell: bash
+
+      - name: Install Pester, PSScriptAnalyzer and ElektoCalendarPosh
+        shell: pwsh
+        run: |
+          Install-PSResource -Name Pester -Version '[6.2.0]' -Repository PSGallery -TrustRepository -Quiet
+          Install-PSResource -Name PSScriptAnalyzer -Version '[1.25.0]' -Repository PSGallery -TrustRepository -Quiet
+          Install-PSResource -Name ElektoCalendarPosh -Version '[0.1.1]' -Repository PSGallery -TrustRepository -Quiet
+
+      # Parses every script, validates the manifest (and that it matches the tag), runs
+      # PSScriptAnalyzer and the tests, and stages ./out/ElektoCronPosh.
+      - name: Validate and stage
+        shell: pwsh
+        run: ./Build.ps1 -ExpectedVersion $env:VERSION
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: out/ElektoCronPosh
+          if-no-files-found: error
+          retention-days: 7
+
+  # The API key exists only here, in a job that installs nothing: it takes the staged package and
+  # publishes it with PSResourceGet, which ships with PowerShell
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: out/ElektoCronPosh
+
+      - name: Publish
+        shell: pwsh
+        env:
+          PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+        run: |
+          if (-not $env:PSGALLERY_API_KEY) { throw "Secret PSGALLERY_API_KEY is not set." }
+          Publish-PSResource -Path ./out/ElektoCronPosh -Repository PSGallery -ApiKey $env:PSGALLERY_API_KEY
+
+  # Once the package is on the Gallery: a GitHub release for the tag, with that version's notes from
+  # the manifest and the package as a zip for machines without the Gallery. The token that can write
+  # to the repository exists only here, in a job that installs nothing.
+  release:
+    name: GitHub Release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: out/ElektoCronPosh
+
+      - name: Create the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $manifest = Import-PowerShellDataFile ./out/ElektoCronPosh/ElektoCronPosh.psd1
+          $version = $manifest.ModuleVersion
+          $pattern = '(?ms)^## ' + [regex]::Escape($version) + '[ \t]*\r?\n(.*?)(?=^## |\z)'
+          $section = [regex]::Match($manifest.PrivateData.PSData.ReleaseNotes, $pattern).Groups[1].Value.Trim()
+          if (-not $section) { throw "The manifest has no release notes for $version." }
+
+          $zip = "ElektoCronPosh-$version.zip"
+          Compress-Archive -Path ./out/ElektoCronPosh -DestinationPath $zip
+
+          $fence = '```'
+          $notes = @(
+              $section
+              ''
+              "Install it from the [PowerShell Gallery](https://www.powershellgallery.com/packages/ElektoCronPosh/$version):"
+              ''
+              "${fence}powershell"
+              "Install-Module -Name ElektoCronPosh -RequiredVersion $version"
+              $fence
+              ''
+              'Without access to the Gallery, extract `' + $zip + '` into a folder listed in `$env:PSModulePath`.'
+          )
+          Set-Content -Path notes.md -Value $notes -Encoding utf8
+
+          gh release create $env:GITHUB_REF_NAME $zip --repo $env:GITHUB_REPOSITORY --verify-tag `
+              --title $env:GITHUB_REF_NAME --notes-file notes.md

@@ -1,0 +1,495 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+  <xs:annotation>
+    <xs:documentation>
+      ElektoCronPosh schedule file, version 1.
+
+      Attributes are strict: a misspelled attribute name is refused, instead of silently ignored.
+      To mark elements for XSLT transformations, use attributes from another namespace
+      (for example, xmlns:env="urn:my-company:env" and env:only="prod"); they are accepted and ignored.
+
+      The documentation of each simple type completes the sentence "expected ..." in the messages of
+      Test-CronSchedule.
+    </xs:documentation>
+  </xs:annotation>
+
+  <!-- Simple types -->
+
+  <xs:simpleType name="Name">
+    <xs:annotation><xs:documentation>a name made of letters, digits, '.', '_' and '-', starting with a letter or a digit</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:token">
+      <xs:pattern value="[A-Za-z0-9][A-Za-z0-9_.\-]*"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="NameList">
+    <xs:annotation><xs:documentation>one or more names, separated by spaces</xs:documentation></xs:annotation>
+    <xs:restriction>
+      <xs:simpleType>
+        <xs:list itemType="Name"/>
+      </xs:simpleType>
+      <xs:minLength value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="NonEmptyString">
+    <xs:annotation><xs:documentation>a text that is not empty</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[\s\S]*\S[\s\S]*"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="Flag">
+    <xs:annotation><xs:documentation>true or false</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:boolean"/>
+  </xs:simpleType>
+
+  <!-- A bare number is not accepted, so that it never turns into days by accident -->
+  <xs:simpleType name="Duration">
+    <xs:annotation><xs:documentation>a duration as hh:mm:ss or d.hh:mm:ss, such as 00:30:00 for thirty minutes or 1.00:00:00 for a day</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:token">
+      <xs:pattern value="([0-9]{1,4}\.)?([01]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="Cron">
+    <xs:annotation><xs:documentation>five fields (minute hour day month day-of-week), such as 0 22 * * 1-5, or one of @hourly, @daily, @weekly, @monthly and @yearly</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:token">
+      <xs:pattern value="@[A-Za-z]+|\S+ \S+ \S+ \S+ \S+"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="DayName">
+    <xs:restriction base="xs:token">
+      <xs:enumeration value="Sunday"/>
+      <xs:enumeration value="Monday"/>
+      <xs:enumeration value="Tuesday"/>
+      <xs:enumeration value="Wednesday"/>
+      <xs:enumeration value="Thursday"/>
+      <xs:enumeration value="Friday"/>
+      <xs:enumeration value="Saturday"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="DayNameList">
+    <xs:annotation><xs:documentation>names of days of the week, separated by spaces, such as Saturday Sunday, or nothing at all for none</xs:documentation></xs:annotation>
+    <xs:list itemType="DayName"/>
+  </xs:simpleType>
+
+  <xs:simpleType name="When">
+    <xs:annotation><xs:documentation>BusinessDay, NextOrSameBusinessDay, PreviousOrSameBusinessDay, NonBusinessDay, DayBeforeBusinessDay or DayAfterBusinessDay</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:token">
+      <xs:enumeration value="BusinessDay"/>
+      <xs:enumeration value="NextOrSameBusinessDay"/>
+      <xs:enumeration value="PreviousOrSameBusinessDay"/>
+      <xs:enumeration value="NonBusinessDay"/>
+      <xs:enumeration value="DayBeforeBusinessDay"/>
+      <xs:enumeration value="DayAfterBusinessDay"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="BusinessDayOfMonth">
+    <xs:annotation><xs:documentation>1 to 23, counting from the start of the month, or -1 to -23, counting from its end</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:int">
+      <xs:pattern value="-?([1-9]|1[0-9]|2[0-3])"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="DayCount">
+    <xs:annotation><xs:documentation>1 to 31, counting forward, or -1 to -31, counting back</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:int">
+      <xs:pattern value="[+\-]?([1-9]|[12][0-9]|3[01])"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="ExitCodeList">
+    <xs:annotation><xs:documentation>one or more exit codes, separated by spaces, such as 0 1 3</xs:documentation></xs:annotation>
+    <xs:restriction>
+      <xs:simpleType>
+        <xs:list itemType="xs:int"/>
+      </xs:simpleType>
+      <xs:minLength value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="Retries">
+    <xs:annotation><xs:documentation>a whole number from 0 to 1000</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:int">
+      <xs:minInclusive value="0"/>
+      <xs:maxInclusive value="1000"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="RetentionDays">
+    <xs:annotation><xs:documentation>a whole number of days from 0 to 36500, where 0 keeps the logs forever</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:int">
+      <xs:minInclusive value="0"/>
+      <xs:maxInclusive value="36500"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="HistoryRuns">
+    <xs:annotation><xs:documentation>a whole number from 1 to 10000</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:int">
+      <xs:minInclusive value="1"/>
+      <xs:maxInclusive value="10000"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="Reason">
+    <xs:restriction base="xs:token">
+      <xs:enumeration value="ExitCode"/>
+      <xs:enumeration value="Timeout"/>
+      <xs:enumeration value="NotStarted"/>
+      <xs:enumeration value="Interrupted"/>
+      <xs:enumeration value="Missed"/>
+      <xs:enumeration value="Calendar"/>
+      <xs:enumeration value="Include"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="ReasonList">
+    <xs:annotation><xs:documentation>one or more of ExitCode, Timeout, NotStarted, Interrupted, Missed, Calendar and Include, separated by spaces</xs:documentation></xs:annotation>
+    <xs:restriction>
+      <xs:simpleType>
+        <xs:list itemType="Reason"/>
+      </xs:simpleType>
+      <xs:minLength value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- Elements -->
+
+  <xs:element name="Schedule">
+    <xs:annotation>
+      <xs:documentation>
+        The root of a schedule file. A file included by another (see Include) has the same root, but takes
+        only Executables and Jobs.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:all>
+        <xs:element name="Settings" minOccurs="0">
+          <xs:annotation><xs:documentation>Where the schedule keeps its files, and for how long.</xs:documentation></xs:annotation>
+          <xs:complexType>
+            <xs:attribute name="logDirectory" type="NonEmptyString">
+              <xs:annotation><xs:documentation>Directory of the daily logs. "logs", next to this file, when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="stateDirectory" type="NonEmptyString">
+              <xs:annotation><xs:documentation>Directory of the state. "state", next to this file, when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="logRetentionDays" type="RetentionDays">
+              <xs:annotation><xs:documentation>Days after which the logs are deleted. 0 (keep them all) when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="historyRuns" type="HistoryRuns">
+              <xs:annotation><xs:documentation>How many runs of each job Get-CronHistory can list. 50 when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:anyAttribute namespace="##other" processContents="lax"/>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="OnFailure" minOccurs="0">
+          <xs:annotation>
+            <xs:documentation>
+              What to do when a job fails, or cannot run: start a program (Run), send an email (Mail), or both.
+            </xs:documentation>
+          </xs:annotation>
+          <xs:complexType>
+            <xs:all>
+              <xs:element name="Run" minOccurs="0">
+                <xs:annotation>
+                  <xs:documentation>
+                    A program to start, which gets the failure in the environment variables ELEKTOCRON_REASON,
+                    ELEKTOCRON_MESSAGE, ELEKTOCRON_JOB_ID, ELEKTOCRON_SCHEDULED_TIME, ELEKTOCRON_EXIT_CODE,
+                    ELEKTOCRON_FAILURES (how many in a row), ELEKTOCRON_SCHEDULE and ELEKTOCRON_LOG. It has
+                    two minutes to end.
+                  </xs:documentation>
+                </xs:annotation>
+                <xs:complexType>
+                  <xs:attribute name="executable" type="Name" use="required">
+                    <xs:annotation><xs:documentation>Name of one of the Executables.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="arguments" type="xs:string">
+                    <xs:annotation><xs:documentation>Added after the arguments of the executable.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:anyAttribute namespace="##other" processContents="lax"/>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="Mail" minOccurs="0">
+                <xs:annotation><xs:documentation>An email, sent by the ElektoMailPosh module, which has to be installed.</xs:documentation></xs:annotation>
+                <xs:complexType>
+                  <xs:attribute name="to" type="NonEmptyString">
+                    <xs:annotation><xs:documentation>Addresses, separated by commas. Those of the ElektoMailPosh account when omitted.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="account" type="NonEmptyString">
+                    <xs:annotation><xs:documentation>The ElektoMailPosh account to send from (see Set-MailAccount). The default one when omitted.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:anyAttribute namespace="##other" processContents="lax"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:all>
+            <xs:attribute name="reasons" type="ReasonList">
+              <xs:annotation>
+                <xs:documentation>
+                  The failures that matter; all of them when omitted.
+                  ExitCode: the program ended with a code outside successExitCodes.
+                  Timeout: the program was killed for running longer than its timeout.
+                  NotStarted: the program, or the executor that runs it, did not start.
+                  Interrupted: the executor died in the middle of the run (killed, or the machine restarted).
+                  Missed: the scheduler was not called, or the included file was away, and the run got later than
+                    maxDelay.
+                  Calendar: the calendar cannot tell whether the day is a business day.
+                  Include: an included file has been missing or invalid for a while.
+                </xs:documentation>
+              </xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="repeatInterval" type="Duration">
+              <xs:annotation>
+                <xs:documentation>
+                  The same failure of the same job is not notified again within this time, unless the job
+                  succeeds in between. 1.00:00:00 (a day) when omitted; 00:00:00 notifies every failure.
+                </xs:documentation>
+              </xs:annotation>
+            </xs:attribute>
+            <xs:anyAttribute namespace="##other" processContents="lax"/>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="Defaults" minOccurs="0">
+          <xs:annotation><xs:documentation>Values for the jobs that do not say otherwise, in this file and in the included ones.</xs:documentation></xs:annotation>
+          <xs:complexType>
+            <xs:attribute name="timeout" type="Duration">
+              <xs:annotation><xs:documentation>See the timeout of Job. 1.00:00:00 (a day) when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="retries" type="Retries">
+              <xs:annotation><xs:documentation>See the retries of Job. 0 when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="retryInterval" type="Duration">
+              <xs:annotation><xs:documentation>See the retryInterval of Job. 00:01:00 when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="maxDelay" type="Duration">
+              <xs:annotation><xs:documentation>See the maxDelay of Job. 00:15:00 when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="allowOverlap" type="Flag">
+              <xs:annotation><xs:documentation>See the allowOverlap of Job. false when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="successExitCodes" type="ExitCodeList">
+              <xs:annotation><xs:documentation>See the successExitCodes of Job. 0 when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:anyAttribute namespace="##other" processContents="lax"/>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="Calendars" minOccurs="0">
+          <xs:annotation><xs:documentation>Business-day calendars. They need the ElektoCalendarPosh module.</xs:documentation></xs:annotation>
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Calendar" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="name" type="Name" use="required">
+                    <xs:annotation><xs:documentation>How the jobs refer to the calendar.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="holidays" type="NonEmptyString">
+                    <xs:annotation>
+                      <xs:documentation>
+                        The holiday file of ElektoCalendarPosh: one yyyy-MM-dd date per line, the rest of the line
+                        free. The calendar covers the period from its first to its last date, and jobs that depend
+                        on it do not run outside that period. Without a file, only the weekend counts.
+                      </xs:documentation>
+                    </xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="weekend" type="DayNameList">
+                    <xs:annotation><xs:documentation>The non-working days of the week. What the holiday file says, or Saturday and Sunday, when omitted.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="description" type="xs:string"/>
+                  <xs:anyAttribute namespace="##other" processContents="lax"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="Executables" minOccurs="0">
+          <xs:annotation>
+            <xs:documentation>
+              The programs the jobs run. An included file inherits those of the main one, and can declare its
+              own or replace an inherited one, for its jobs only.
+            </xs:documentation>
+          </xs:annotation>
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Executable" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="name" type="Name" use="required">
+                    <xs:annotation><xs:documentation>How the jobs refer to the program.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="path" type="NonEmptyString" use="required">
+                    <xs:annotation>
+                      <xs:documentation>
+                        The program. A bare name (pwsh) is looked up in the PATH; a relative path starts from the
+                        directory of this file; %VARIABLE% is expanded.
+                      </xs:documentation>
+                    </xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="arguments" type="xs:string">
+                    <xs:annotation><xs:documentation>Arguments that come before those of the job.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="workingDirectory" type="NonEmptyString">
+                    <xs:annotation><xs:documentation>Working directory of the jobs that do not give one. That of the file of the job when omitted.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="outputEncoding" type="Name">
+                    <xs:annotation><xs:documentation>Encoding in which the program writes its output, such as utf-8 or ibm850. That of the console when omitted.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="successExitCodes" type="ExitCodeList">
+                    <xs:annotation><xs:documentation>Exit codes that mean success for this program, before those in Defaults.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="description" type="xs:string"/>
+                  <xs:anyAttribute namespace="##other" processContents="lax"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="Jobs">
+          <xs:complexType>
+            <xs:choice minOccurs="0" maxOccurs="unbounded">
+              <xs:element name="Include">
+                <xs:annotation>
+                  <xs:documentation>
+                    Adds the jobs of another file. If that file is missing or invalid, only its jobs stop; the
+                    others go on. An included file cannot include others.
+                  </xs:documentation>
+                </xs:annotation>
+                <xs:complexType>
+                  <xs:attribute name="path" type="NonEmptyString" use="required">
+                    <xs:annotation>
+                      <xs:documentation>
+                        The file. The file name can have wildcards (jobs.d/*.xml); files whose name starts with a
+                        dot are then left out. A relative path starts from the directory of this file;
+                        %VARIABLE% is expanded.
+                      </xs:documentation>
+                    </xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="description" type="xs:string"/>
+                  <xs:anyAttribute namespace="##other" processContents="lax"/>
+                </xs:complexType>
+              </xs:element>
+
+              <xs:element name="Job">
+                <xs:complexType>
+                  <xs:attribute name="id" type="Name" use="required">
+                    <xs:annotation><xs:documentation>Unique, whatever the case, among all the files of the schedule.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="cron" type="Cron" use="required">
+                    <xs:annotation>
+                      <xs:documentation>
+                        When the job runs, in the local time of the machine: minute hour day month day-of-week.
+                        When both the day and the day of week are given, one of them is enough, as in cron.
+                        The day of week also takes WED#2, the second Wednesday of the month, and FRIL, the last
+                        Friday.
+                      </xs:documentation>
+                    </xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="executable" type="Name" use="required">
+                    <xs:annotation><xs:documentation>Name of one of the Executables.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="arguments" type="xs:string">
+                    <xs:annotation><xs:documentation>Added after the arguments of the executable.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="description" type="xs:string"/>
+                  <xs:attribute name="enabled" type="Flag">
+                    <xs:annotation><xs:documentation>With false, the job only runs when asked for, with Request-CronJob or Invoke-CronJob. To turn it off on one machine only, use Disable-CronJob. true when omitted.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="workingDirectory" type="NonEmptyString">
+                    <xs:annotation><xs:documentation>That of the executable or, failing that, the directory of this file when omitted.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="timeout" type="Duration">
+                    <xs:annotation><xs:documentation>How long each attempt may take; then the program is killed, with the processes under it.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="retries" type="Retries">
+                    <xs:annotation><xs:documentation>How many more times to try after a failure.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="retryInterval" type="Duration">
+                    <xs:annotation><xs:documentation>Wait between one attempt and the next.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="maxDelay" type="Duration">
+                    <xs:annotation>
+                      <xs:documentation>
+                        How late the job may still start, when the scheduler was stopped at its time. Past that, the
+                        run counts as missed. At least twice the interval between calls of the scheduler, and at
+                        most 31 days.
+                      </xs:documentation>
+                    </xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="allowOverlap" type="Flag">
+                    <xs:annotation><xs:documentation>With false, the job does not start while its previous run is still going.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="successExitCodes" type="ExitCodeList">
+                    <xs:annotation><xs:documentation>Exit codes that mean success.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="calendar" type="NameList">
+                    <xs:annotation><xs:documentation>One or more of the Calendars. With several, a business day is a business day in all of them.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="when" type="When">
+                    <xs:annotation>
+                      <xs:documentation>
+                        What the calendar does with the day of the cron expression. BusinessDay, when omitted.
+                        BusinessDay: the job only runs if it is a business day.
+                        NextOrSameBusinessDay, PreviousOrSameBusinessDay: if it is not, the run moves to the next,
+                        or to the previous, one.
+                        NonBusinessDay: the job only runs if it is not a business day.
+                        DayBeforeBusinessDay, DayAfterBusinessDay: the job only runs if the day after it, or
+                        the day before it, is a business day.
+                      </xs:documentation>
+                    </xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="businessDayOfMonth" type="BusinessDayOfMonth">
+                    <xs:annotation>
+                      <xs:documentation>
+                        Runs only on the Nth business day of the month (1 is the first, -1 the last). In a month
+                        with fewer business days than that, the last one stands for it (the first, counting from
+                        the end).
+                      </xs:documentation>
+                    </xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="addDays" type="DayCount">
+                    <xs:annotation>
+                      <xs:documentation>
+                        Runs so many days after the day that the cron expression and the calendar give, or before
+                        it when negative. Any day counts, business day or not.
+                      </xs:documentation>
+                    </xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="addBusinessDays" type="DayCount">
+                    <xs:annotation><xs:documentation>The same as addDays, counting only business days.</xs:documentation></xs:annotation>
+                  </xs:attribute>
+                  <xs:anyAttribute namespace="##other" processContents="lax"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:choice>
+          </xs:complexType>
+        </xs:element>
+      </xs:all>
+      <xs:attribute name="version" type="xs:token" fixed="1"/>
+      <xs:anyAttribute namespace="##other" processContents="lax"/>
+    </xs:complexType>
+
+    <!-- The references of the jobs to executables and calendars are not checked here, because they can
+         come from the main file; Test-CronSchedule checks them -->
+    <xs:unique name="ExecutableName">
+      <xs:selector xpath="Executables/Executable"/>
+      <xs:field xpath="@name"/>
+    </xs:unique>
+    <xs:unique name="JobId">
+      <xs:selector xpath="Jobs/Job"/>
+      <xs:field xpath="@id"/>
+    </xs:unique>
+    <xs:unique name="CalendarName">
+      <xs:selector xpath="Calendars/Calendar"/>
+      <xs:field xpath="@name"/>
+    </xs:unique>
+  </xs:element>
+
+</xs:schema>

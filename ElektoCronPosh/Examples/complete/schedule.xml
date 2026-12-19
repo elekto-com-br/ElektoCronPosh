@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ElektoCronPosh sample schedule, with a bit of everything. It runs as is on Windows and on Linux. For a simple
+  one to start from, use New-CronSchedule.
+
+  Copy this folder out of the module before using it: the logs and the state are written next to this file
+  (logs and state folders), and the folder of an installed module is usually read-only.
+
+  Check it before scheduling it:
+    Test-CronSchedule -Path ./schedule.xml
+    Get-CronOccurrence -Path ./schedule.xml -Days 10
+
+  The calendar needs the ElektoCalendarPosh module: Install-PSResource ElektoCalendarPosh
+
+  xsi:noNamespaceSchemaLocation is only for the editor (completion and validation as you type); the
+  module always validates against its own schema.
+-->
+<Schedule version="1"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/elekto-com-br/ElektoCronPosh/main/ElektoCronPosh/Schemas/ElektoCron.xsd"
+          xmlns:env="urn:elekto-cron:example:environment">
+
+  <!-- Relative paths start from the directory of this file; %VARIABLE% is expanded -->
+  <Settings logDirectory="logs" stateDirectory="state" logRetentionDays="30" historyRuns="50" />
+
+  <!--
+    What to do when a job fails, or does not run. This one starts a program, which gets the failure in
+    environment variables. To send an email instead, install ElektoMailPosh, create an account with
+    Set-MailAccount and use <Mail to="ops@example.com" /> in place of Run.
+  -->
+  <OnFailure repeatInterval="06:00:00">
+    <Run executable="pwsh" arguments="scripts/on-failure.ps1" />
+  </OnFailure>
+
+  <!-- Apply to every job that does not say otherwise, in the included files too -->
+  <Defaults timeout="01:00:00" retries="0" retryInterval="00:05:00" maxDelay="00:30:00" allowOverlap="false" />
+
+  <Calendars>
+    <Calendar name="br" holidays="calendars/br-national.txt" description="Brazilian national holidays" />
+  </Calendars>
+
+  <!-- Long paths and fixed arguments live here; the jobs use the short name -->
+  <Executables>
+    <Executable name="pwsh" path="pwsh" arguments="-NoProfile -NonInteractive -ExecutionPolicy Bypass -File"
+                outputEncoding="utf-8" />
+  </Executables>
+
+  <Jobs>
+    <!-- The jobs of other files: one per team, system or subject, each with its own deployment -->
+    <Include path="jobs.d/*.xml" />
+
+    <!-- No calendar: every hour, every day -->
+    <Job id="heartbeat" cron="@hourly" executable="pwsh" arguments="scripts/hello.ps1"
+         env:only="dev" />
+
+    <!-- With a calendar and no 'when': business days only -->
+    <Job id="end-of-day" cron="0 22 * * *" calendar="br" executable="pwsh"
+         arguments='scripts/hello.ps1 -Message "End of day"'
+         retries="2" retryInterval="00:00:30" timeout="00:10:00" />
+
+    <!-- On the morning after a business day (Tuesday to Saturday, in a week without holidays) -->
+    <Job id="next-morning" cron="0 7 * * *" calendar="br" when="DayAfterBusinessDay" executable="pwsh"
+         arguments='scripts/hello.ps1 -Message "Catching up with the previous day"' />
+
+    <!-- On the eve of a business day (Sunday to Thursday, in a week without holidays) -->
+    <Job id="prepare-next-day" cron="0 18 * * *" calendar="br" when="DayBeforeBusinessDay" executable="pwsh"
+         arguments='scripts/hello.ps1 -Message "Getting ready for the next business day"' />
+
+    <!-- First and last business day of the month -->
+    <Job id="month-start" cron="30 8 * * *" calendar="br" businessDayOfMonth="1" executable="pwsh"
+         arguments='scripts/hello.ps1 -Message "Opening the month"' />
+    <Job id="month-end" cron="0 20 * * *" calendar="br" businessDayOfMonth="-1" executable="pwsh"
+         arguments='scripts/hello.ps1 -Message "Closing the month"' />
+
+    <!-- Weekends and holidays only -->
+    <Job id="maintenance" cron="0 3 * * *" calendar="br" when="NonBusinessDay" executable="pwsh"
+         arguments='scripts/hello.ps1 -Message "Maintenance on a non-business day"' />
+
+    <!-- Disabled: never started by the scheduler, but can be run by hand with Invoke-CronJob -->
+    <Job id="manual-only" cron="@daily" enabled="false" executable="pwsh"
+         arguments='scripts/hello.ps1 -Message "Run by hand"' />
+  </Jobs>
+</Schedule>
