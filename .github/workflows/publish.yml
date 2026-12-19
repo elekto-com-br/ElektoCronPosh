@@ -110,7 +110,8 @@ jobs:
           retention-days: 7
 
   # The API key is a secret of the environment 'gallery', which only lets in tags v*.*.* and waits for an approval.
-  # This job checks out nothing and installs nothing: it takes the package by the id that the job above gave, attests
+  # GitHub asks for no second factor to approve, and a token can do it: so the comment of the approval must carry
+  # the six digits that an authenticator app shows at that moment, or nothing is published. This job checks out nothing and installs nothing: it takes the package by the id that the job above gave, attests
   # where it was built, and publishes it with PSResourceGet, which ships with PowerShell.
   publish:
     name: Publish
@@ -120,10 +121,52 @@ jobs:
     timeout-minutes: 15
     environment: gallery
     permissions:
+      actions: read         # the comment of the approval
       id-token: write       # the signing certificate of the attestation
       attestations: write   # stores the attestation with the repository
 
     steps:
+      # RFC 6238, as the authenticator apps have it: SHA-1, six digits, thirty seconds. The codes of the last five
+      # minutes pass, for the time that the job takes to start. Too late, or mistyped: run the failed jobs again,
+      # and approve with a new code.
+      - name: Check the code in the approval
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVAL_TOTP_SECRET: ${{ secrets.APPROVAL_TOTP_SECRET }}
+        run: |
+          $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+          $secret = "$env:APPROVAL_TOTP_SECRET".ToUpperInvariant() -replace '[\s=]'
+          if ($secret -cnotmatch '^[A-Z2-7]{32,}$') { throw "The environment 'gallery' has no valid secret APPROVAL_TOTP_SECRET." }
+
+          $approvals = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/approvals" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the approval of this run.' }
+          $given = foreach ($approval in $approvals) {
+              if ($approval.state -ceq 'approved' -and $approval.environments.name -ccontains 'gallery') {
+                  [regex]::Match($approval.comment, '(?<![0-9])[0-9]{3} ?[0-9]{3}(?![0-9])').Value -replace ' '
+              }
+          }
+          $given = @($given | Where-Object { $_ })
+          if (-not $given) { throw 'Write the six digits of the authenticator app in the comment of the approval.' }
+
+          $bits = -join $(foreach ($letter in $secret.ToCharArray()) {
+                  [Convert]::ToString('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.IndexOf($letter), 2).PadLeft(5, '0')
+              })
+          $key = [byte[]]@(for ($i = 0; $i + 8 -le $bits.Length; $i += 8) { [Convert]::ToByte($bits.Substring($i, 8), 2) })
+          $step = [long][Math]::Floor($now / 30)
+          $valid = foreach ($past in -1..10) {
+              $counter = [BitConverter]::GetBytes([long]($step - $past))
+              [Array]::Reverse($counter)
+              $hash = [Security.Cryptography.HMACSHA1]::HashData($key, $counter)
+              $offset = $hash[-1] -band 15
+              $number = [BitConverter]::ToInt32([byte[]]$hash[($offset + 3)..$offset], 0) -band 0x7fffffff
+              ($number % 1000000).ToString('000000')
+          }
+          if (-not ($given | Where-Object { $_ -cin $valid })) {
+              throw 'The code in the approval is wrong or too old: run the failed jobs again, and approve with a new one.'
+          }
+          Write-Host 'The code in the approval is right.'
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.package.outputs.artifact-id }}
