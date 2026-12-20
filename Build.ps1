@@ -4,11 +4,11 @@ Validates the module, runs the tests and stages the files that go to the PowerSh
 
 .DESCRIPTION
 The PowerShell equivalent of "does it compile and pass": every script is parsed for syntax errors,
-the manifest is validated, PSScriptAnalyzer runs (when installed) and the Pester tests run (when
-Pester 6 or later is installed). If everything passes, the package is staged at ./out/ElektoCronPosh,
-with all the functions in a single .psm1, and tried in a clean process: every function in the manifest
-is exported and has its help, and the sample schedule runs a job, from the scheduler to the history. It
-is then ready for Publish-PSResource.
+the manifest is validated (and must have the release notes of its version), PSScriptAnalyzer runs (when
+installed) and the Pester tests run (when Pester 6 or later is installed). If everything passes, the
+package is staged at ./out/ElektoCronPosh, with all the functions in a single .psm1, and tried in a clean
+process: every function in the manifest is exported and has its help, and the sample schedule runs a job,
+from the scheduler to the history. It is then ready for Publish-PSResource.
 
 Used by the GitHub workflows; can also be run locally before committing or tagging.
 
@@ -53,12 +53,18 @@ $syntaxErrors = foreach ($script in $scripts) {
 if ($syntaxErrors) { throw "Syntax errors:`n$($syntaxErrors -join "`n")" }
 Write-Host "Syntax OK ($($scripts.Count) files)."
 
-# 2. Manifest, and version against the tag
+# 2. Manifest, version against the tag, and the notes of that version. The release job of publish.yml takes
+#    the section '## <version>' of ReleaseNotes, by this same pattern, after the publish to the Gallery,
+#    which cannot be undone; so a section missing or empty fails here, on every build, before the tag.
 $manifest = Test-ModuleManifest -Path $manifestPath
 if ($ExpectedVersion -and $manifest.Version.ToString() -ne $ExpectedVersion) {
     throw "Tag means version '$ExpectedVersion', but the manifest declares '$($manifest.Version)'. Set them to the same value and re-tag."
 }
-Write-Host "Manifest OK (version $($manifest.Version))."
+$notesPattern = '(?ms)^## ' + [regex]::Escape($manifest.Version.ToString()) + '[ \t]*\r?\n(.*?)(?=^## |\z)'
+if (-not [regex]::Match([string]$manifest.ReleaseNotes, $notesPattern).Groups[1].Value.Trim()) {
+    throw "The manifest has no notes for $($manifest.Version) in ReleaseNotes, under '## $($manifest.Version)', where the release takes them from."
+}
+Write-Host "Manifest OK (version $($manifest.Version), with its release notes)."
 
 # 3. Static analysis: errors fail the build, warnings are only shown. The internal functions need no
 #    ShouldProcess: the public ones ask. In the tests, Pester's blocks share variables in ways the analyzer
