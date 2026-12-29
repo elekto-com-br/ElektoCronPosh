@@ -222,8 +222,8 @@ jobs:
           $pattern = '(?ms)^## ' + [regex]::Escape($version) + '[ \t]*\r?\n(.*?)(?=^## |\z)'
           $section = [regex]::Match($manifest.PrivateData.PSData.ReleaseNotes, $pattern).Groups[1].Value.Trim()
           if (-not $section) { throw "The manifest has no release notes for $version." }
-          # GitHub shows each line break as a break: a paragraph is one line
-          $section = $section -replace '(?<=\S)[ \t]*\r?\n(?=[^\s\-*#>])', ' '
+          # GitHub shows each line break as a break: a paragraph is one line, and so is an item of a list
+          $section = $section -replace '(?<=\S)[ \t]*\r?\n[ \t]*(?=[^\s\-*#>])', ' '
 
           $zip = "ElektoCronPosh-$version.zip"
           $fence = '```'
