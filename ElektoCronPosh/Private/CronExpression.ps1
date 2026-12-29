@@ -2,7 +2,8 @@
 #
 # Each field takes '*', a value ('5'), a list ('1,3,5'), a range ('1-5'), a step ('*/10', '0-30/5',
 # '5/15') and, for the month and the day of week, the English names ('JAN', 'MON'). The step can also
-# be written '/10', a shorthand for '*/10'.
+# be written '/10', a shorthand for '*/10'. A step that goes past the end of its range is refused: '*/90' would
+# be the same as '0', once an hour, which is not what it seems to say.
 #
 # Day of month and day of week follow cron: when both are restricted, matching one of them is enough, so
 # '0 2 1,15 * MON' runs on the 1st, on the 15th and on every Monday. A field that starts with '*', even '*/2',
@@ -19,12 +20,12 @@ $script:CronMonthNames = @{
 $script:CronDayNames = @{ SUN = 0; MON = 1; TUE = 2; WED = 3; THU = 4; FRI = 5; SAT = 6 }
 
 $script:CronFieldSpecs = @(
-    @{ Label = 'minute'; Min = 0; Max = 59; Names = @{} }
-    @{ Label = 'hour'; Min = 0; Max = 23; Names = @{} }
-    @{ Label = 'day of month'; Min = 1; Max = 31; Names = @{} }
+    @{ Label = 'minute'; Min = 0; Max = 59; Names = @{}; Unit = 'minutes'; UnitMinutes = 1 }
+    @{ Label = 'hour'; Min = 0; Max = 23; Names = @{}; Unit = 'hours'; UnitMinutes = 60 }
+    @{ Label = 'day of month'; Min = 1; Max = 31; Names = @{}; Unit = 'days'; UnitMinutes = 1440 }
     @{ Label = 'month'; Min = 1; Max = 12; Names = $script:CronMonthNames }
     # Sunday is 0 or 7; ranges can wrap around the week ('5-1' is Friday to Monday)
-    @{ Label = 'day of week'; Min = 0; Max = 7; Names = $script:CronDayNames; Circular = $true }
+    @{ Label = 'day of week'; Min = 0; Max = 7; Names = $script:CronDayNames; Circular = $true; Unit = 'days'; UnitMinutes = 1440 }
 )
 
 $script:CronMacros = @{
@@ -54,6 +55,33 @@ function ConvertFrom-CronValue {
         throw "$($Spec.Label) field '$Field': $value is out of the range $($Spec.Min)-$($Spec.Max)."
     }
     $value
+}
+
+function Get-CronEveryHint {
+    # How to say a step as an interval
+    param([Parameter(Mandatory)][hashtable]$Spec, [Parameter(Mandatory)][int]$Step)
+
+    $every = [timespan]::FromMinutes([long]$Step * $Spec.UnitMinutes)
+    if ($every -le $script:CronMaxInterval) { "For a run every $Step $($Spec.Unit), use every=`"$every`" and startingAt instead of cron." }
+}
+
+function Get-CronUnevenStep {
+    # The steps that do not come out even, such as '*/7' in the hours: the field starts over before the interval is
+    # up. It is what cron does, but not what it looks like. Returns what to say about each one. Only if the fields
+    # after it are all '*': '*/7 9-17 * * *' means the working hours, and no interval would do
+    param([Parameter(Mandatory)][string]$Expression)
+
+    $fields = @($Expression -split '\s+')
+    if ($fields.Count -ne 5) { return }
+    foreach ($i in 0, 1, 2) {
+        if ($fields[$i] -notmatch '^\*?/(\d+)$' -or $fields[($i + 1)..4] -ne '*') { continue }
+        $step = [int]$Matches[1]
+        $spec = $script:CronFieldSpecs[$i]
+        # The months do not have the same number of days, so no step of theirs comes out even
+        if ($step -eq 1 -or ($i -lt 2 -and ($spec.Max + 1) % $step -eq 0)) { continue }
+        $again = ('at minute 0 of every hour', 'at midnight', 'on the 1st of every month')[$i]
+        "$($spec.Label) field '$($fields[$i])': it starts over $again, even if $step $($spec.Unit) have not passed. $(Get-CronEveryHint -Spec $spec -Step $step)"
+    }
 }
 
 function ConvertFrom-CronField {
@@ -116,6 +144,13 @@ function ConvertFrom-CronField {
                 throw "$($Spec.Label) field '$Text': the range '$range' is reversed."
             }
             $to += 7
+        }
+        if ($hasStep -and $step -gt $to - $from) {
+            $only = if ($Spec.Circular) { $from % 7 } else { $from }
+            # '*/60' says the same as '0', and so does '*/24' in the hours; the others say something else
+            $hint = if ($range -eq '*' -and $step -eq $to - $from + 1) { "Write $only, which is the same." }
+            elseif ($Spec.UnitMinutes) { Get-CronEveryHint -Spec $Spec -Step $step }
+            throw "$($Spec.Label) field '$Text': the step $step does not fit between $from and $to, so only $only would ever match. $hint".TrimEnd()
         }
 
         for ($value = $from; $value -le $to; $value += $step) {
@@ -232,27 +267,24 @@ function Find-CronRun {
     Looks for the runs of the job between two minutes, both included.
 
     .DESCRIPTION
-    Returns the Latest one and how many there are (Count). Refused is the last day of the cron expression on
-    which the job did not run because of the calendar, and Failure, why the calendar could not tell.
+    Returns the Latest one and how many there are (Count). Refused is the last day of the cron expression, or of
+    the interval, on which the job did not run because of the calendar, and Failure, why the calendar could not
+    tell.
     #>
     param([Parameter(Mandatory)]$Job, [Parameter(Mandatory)][datetime]$From, [Parameter(Mandatory)][datetime]$To)
 
     $found = [pscustomobject]@{ Latest = $null; Count = 0; Refused = $null; Failure = $null }
-    $cron = $Job.CronExpression
     for ($day = $To.Date; $day -ge $From.Date; $day = $day.AddDays(-1)) {
-        if (-not $Job.MovesDay -and -not (Test-CronDate -Cron $cron -Date $day)) { continue }
+        if (-not $Job.MovesDay -and -not (Test-CronJobDate -Job $Job -Date $day)) { continue }
 
         $first = if ($day -eq $From.Date) { $From.TimeOfDay.TotalMinutes } else { 0 }
         $last = if ($day -eq $To.Date) { $To.TimeOfDay.TotalMinutes } else { 1439 }
         $count = 0
         $latest = -1
-        foreach ($hour in $cron.HourList) {
-            foreach ($minute in $cron.MinuteList) {
-                $time = 60 * $hour + $minute
-                if ($time -lt $first -or $time -gt $last) { continue }
-                $count++
-                $latest = $time
-            }
+        foreach ($time in Get-CronDayTime $Job $day) {
+            if ($time -lt $first -or $time -gt $last) { continue }
+            $count++
+            $latest = $time
         }
         if ($count -eq 0) { continue }
 
@@ -302,7 +334,10 @@ function Get-CronNextRun {
     $from = (Get-CronMinute $After).AddMinutes(1)
     $limit = $from.AddDays(1462)
     for ($day = $from.Date; $day -le $limit; $day = $day.AddDays(1)) {
-        if (-not $Job.MovesDay) {
+        if (-not $cron) {
+            if (-not $Job.MovesDay -and -not (Test-CronJobDate $Job $day)) { continue }
+        }
+        elseif (-not $Job.MovesDay) {
             # Test-CronDate, written out: a call for each of up to 1462 days is slow
             if (-not $cron.Months[$day.Month]) { continue }
             $ofMonth = $cron.DaysOfMonth[$day.Day]
@@ -310,12 +345,9 @@ function Get-CronNextRun {
             $ofWeek = $cron.NthDays ? (Test-CronWeekday $cron $day) : $cron.DaysOfWeek[[int]$day.DayOfWeek]
             if (-not ($cron.EitherDay ? ($ofMonth -or $ofWeek) : ($ofMonth -and $ofWeek))) { continue }
         }
-        $time = foreach ($hour in $cron.HourList) {
-            foreach ($minute in $cron.MinuteList) {
-                $candidate = $day.AddHours($hour).AddMinutes($minute)
-                if ($candidate -ge $from) { $candidate; break }
-            }
-            if ($candidate -ge $from) { break }
+        $time = foreach ($minute in Get-CronDayTime $Job $day) {
+            $candidate = $day.AddMinutes($minute)
+            if ($candidate -ge $from) { $candidate; break }
         }
         if ($time -and (Test-CronJobDay -Job $Job -Date $day)) { return $time }
     }

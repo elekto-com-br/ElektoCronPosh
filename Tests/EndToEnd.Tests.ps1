@@ -26,6 +26,21 @@ Describe 'Real scheduler and executor' {
         $log | Should -BeLike '*Ended, succeeded*'
     }
 
+    It 'runs a job with an interval, for the time it was due' {
+        $now = Get-Date
+        $start = $now.Date.AddHours($now.Hour).AddMinutes($now.Minute - 3 * 451)
+        $path = New-TestSchedule -Jobs (New-ShellJob -Id speed -Windows 'echo due %ELEKTOCRON_SCHEDULED_TIME%' -Unix 'echo due $ELEKTOCRON_SCHEDULED_TIME' `
+                -Attributes "every=`"07:31:00`" startingAt=`"$($start.ToString('yyyy-MM-ddTHH:mm'))`"")
+
+        $dispatch = Invoke-CronScheduler $path -Now $now
+        Wait-Process -Id $dispatch.ExecutorId -Timeout 60 -ErrorAction SilentlyContinue
+
+        (Get-TestLog $path) -join "`n" | Should -BeLike "*> due $($start.AddMinutes(3 * 451).ToString('s'))*"
+        $job = Get-CronJob $path
+        $job.LastResult | Should -Be 'Succeeded'
+        $job.NextRun | Should -Be $start.AddMinutes(4 * 451)
+    }
+
     It 'the demo jobs of New-CronSchedule run, the download at the second attempt' {
         $path = (New-CronSchedule (Join-Path $TestDrive 'demo')).FullName
         # Each one in its own executor, all at the same time

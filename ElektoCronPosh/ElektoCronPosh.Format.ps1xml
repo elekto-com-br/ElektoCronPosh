@@ -8,7 +8,7 @@
         <AutoSize />
         <TableHeaders>
           <TableColumnHeader><Label>Id</Label></TableColumnHeader>
-          <TableColumnHeader><Label>Cron</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Schedule</Label></TableColumnHeader>
           <TableColumnHeader><Label>Condition</Label></TableColumnHeader>
           <TableColumnHeader><Label>LastRun</Label><Width>16</Width></TableColumnHeader>
           <TableColumnHeader><Label>LastResult</Label><Width>11</Width></TableColumnHeader>
@@ -18,7 +18,7 @@
           <TableRowEntry>
             <TableColumnItems>
               <TableColumnItem><PropertyName>Id</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>Cron</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Every) { "every $($_.Every)" } else { $_.Cron }</ScriptBlock></TableColumnItem>
               <TableColumnItem><PropertyName>Condition</PropertyName></TableColumnItem>
               <TableColumnItem><ScriptBlock>if ($when = $_.RunningSince ?? $_.LastRun) { '{0:yyyy-MM-dd HH:mm}' -f $when }</ScriptBlock></TableColumnItem>
               <TableColumnItem><ScriptBlock>if ($_.RunningSince) { 'Running' } else { $_.LastResult }</ScriptBlock></TableColumnItem>

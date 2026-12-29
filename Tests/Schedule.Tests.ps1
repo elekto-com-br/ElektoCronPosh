@@ -39,6 +39,18 @@ Describe 'Validating the schedule' {
         @{ Case = 'addBusinessDays after a day that may not be a business day'; Jobs = '<Job id="a" cron="* * * * *" executable="shell" calendar="xx" when="NonBusinessDay" addBusinessDays="1" />'; Message = '*does not go with when="NonBusinessDay"*' }
         @{ Case = 'an addDays of zero'; Jobs = '<Job id="a" cron="* * * * *" executable="shell" addDays="0" />'; Message = '*addDays="0"*1 to 31*' }
         @{ Case = 'businessDayOfMonth with a day that moves'; Jobs = '<Job id="a" cron="* * * * *" executable="shell" calendar="xx" when="NextOrSameBusinessDay" businessDayOfMonth="1" />'; Message = '*businessDayOfMonth only goes with*' }
+        @{ Case = 'a job that does not say when it runs'; Jobs = '<Job id="a" executable="shell" />'; Message = "*Job 'a'*does not say when it runs*cron*every*startingAt*" }
+        @{ Case = 'cron with every'; Jobs = '<Job id="a" cron="* * * * *" every="01:30:00" startingAt="2027-01-04T09:00" executable="shell" />'; Message = "*Job 'a'*both cron and every*" }
+        @{ Case = 'every without startingAt'; Jobs = '<Job id="a" every="01:30:00" executable="shell" />'; Message = "*Job 'a'*every needs a startingAt*" }
+        @{ Case = 'startingAt with cron'; Jobs = '<Job id="a" cron="* * * * *" startingAt="2027-01-04T09:00" executable="shell" />'; Message = "*Job 'a'*startingAt only goes with every*" }
+        @{ Case = 'an every of zero'; Jobs = '<Job id="a" every="00:00:00" startingAt="2027-01-04T09:00" executable="shell" />'; Message = '*every="00:00:00"*greater than zero*' }
+        @{ Case = 'an every with seconds'; Jobs = '<Job id="a" every="00:01:30" startingAt="2027-01-04T09:00" executable="shell" />'; Message = '*every="00:01:30"*whole minutes*' }
+        @{ Case = 'an every given as a bare number'; Jobs = '<Job id="a" every="90" startingAt="2027-01-04T09:00" executable="shell" />'; Message = '*every="90"*hh:mm:ss*' }
+        @{ Case = 'an every of more than 366 days'; Jobs = '<Job id="a" every="367.00:00:00" startingAt="2027-01-04T09:00" executable="shell" />'; Message = '*every="367.00:00:00"*at most 366 day*' }
+        @{ Case = 'a startingAt that does not exist'; Jobs = '<Job id="a" every="01:30:00" startingAt="2027-02-30T09:00" executable="shell" />'; Message = '*startingAt="2027-02-30T09:00"*no such date*' }
+        @{ Case = 'a startingAt with a time zone'; Jobs = '<Job id="a" every="01:30:00" startingAt="2027-01-04T09:00Z" executable="shell" />'; Message = '*startingAt="2027-01-04T09:00Z"*yyyy-MM-ddTHH:mm*without a time zone*' }
+        @{ Case = 'a startingAt without the time'; Jobs = '<Job id="a" every="01:30:00" startingAt="2027-01-04" executable="shell" />'; Message = '*startingAt="2027-01-04"*yyyy-MM-ddTHH:mm*' }
+        @{ Case = 'addDays with an every that is not in whole days'; Jobs = '<Job id="a" every="1.12:00:00" startingAt="2027-01-04T09:00" addDays="1" executable="shell" />'; Message = "*Job 'a'*addDays takes the run to another day*whole days*" }
         @{ Case = 'an unknown when'; Jobs = '<Job id="a" cron="* * * * *" executable="shell" calendar="xx" when="Holiday" />'; Message = '*when*' }
     ) {
         $result = Get-ValidationWarning (New-TestSchedule -Jobs $Jobs)
@@ -64,6 +76,20 @@ Describe 'Validating the schedule' {
         $warnings[2] | Should -BeLike "line 9: Job 'b':*needs a calendar*"
         $warnings[3] | Should -BeLike "line 10: Job 'c': timeout=*"
         $warnings[4] | Should -BeLike "line 10: Job 'c':*'nothing'*"
+    }
+
+    It 'says only once what is wrong with an interval: <Attributes>' -ForEach @(
+        @{ Attributes = 'every="90" startingAt="2027-01-04T09:00"' }
+        @{ Attributes = 'every="01:30:00" startingAt="tomorrow"' }
+        @{ Attributes = 'every="00:00:30" startingAt="2027-01-04T09:00" addDays="1"' }
+        @{ Attributes = 'startingAt="2027-01-04T09:00"' }
+    ) {
+        (Get-ValidationWarning (New-TestSchedule -Jobs "<Job id=`"a`" $Attributes executable=`"shell`" />")).Warnings.Count | Should -Be 1
+    }
+
+    It 'refuses a day that moves with an every that is not in whole days' {
+        $path = New-TestSchedule -Calendars '<Calendar name="br" />' -Jobs '<Job id="a" every="07:45:00" startingAt="2027-01-04T09:00" executable="shell" calendar="br" when="NextOrSameBusinessDay" />'
+        (Get-ValidationWarning $path).Warnings | Should -BeLike '*when="NextOrSameBusinessDay" takes the run to another day*whole days*'
     }
 
     It 'refuses an OnFailure that <Case>' -ForEach @(
@@ -127,6 +153,21 @@ Describe 'Validating the schedule' {
         $result.Warnings.Count | Should -Be 2
         $result.Warnings[0] | Should -BeLike "Job 'first-monday': '0 9 1-7 * MON'*match either of them*MON#1*"
         $result.Warnings[1] | Should -BeLike "Job 'february': *match either of them*"     # and not that it never runs
+    }
+
+    It 'warns, without invalidating, about a step that does not come out even: <Cron>' -ForEach @(
+        @{ Cron = '*/45 * * * *'; Message = "Job 'a': minute field '`*/45': it starts over at minute 0 of every hour, even if 45 minutes have not passed.*every=`"00:45:00`"*" }
+        @{ Cron = '0 */7 * * *'; Message = "Job 'a': hour field '`*/7': it starts over at midnight, even if 7 hours have not passed.*every=`"07:00:00`"*" }
+        @{ Cron = '0 2 */3 * *'; Message = "Job 'a': day of month field '`*/3': it starts over on the 1st of every month, even if 3 days have not passed.*every=`"3.00:00:00`"*" }
+    ) {
+        $result = Get-ValidationWarning (New-TestSchedule -Jobs "<Job id=`"a`" cron=`"$Cron`" executable=`"shell`" />")
+        $result.Valid | Should -BeTrue
+        $result.Warnings | Should -BeLike $Message
+    }
+
+    It 'does not warn about a step that comes out even, or that no interval would replace: <_>' -ForEach '*/15 * * * *', '0 */8 * * *',
+    '0 0 */1 * *', '*/7 9-17 * * *', '0 */7 * * 1-5', '0 9 */2 * MON', '5/20 * * * *', '@hourly' {
+        (Get-ValidationWarning (New-TestSchedule -Jobs "<Job id=`"a`" cron=`"$_`" executable=`"shell`" />")).Warnings | Should -BeNullOrEmpty
     }
 
     It 'warns once, with the jobs, about a missing directory and a maxDelay shorter than the usual interval' {

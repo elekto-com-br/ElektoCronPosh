@@ -72,6 +72,10 @@
     <Job id="month-end" cron="0 20 * * *" calendar="br" businessDayOfMonth="-1" executable="pwsh"
          arguments='scripts/hello.ps1 -Message "Closing the month"' />
 
+    <!-- What cron cannot say: every other Monday, counted from the first one, or on the next business day -->
+    <Job id="fortnightly" every="14.00:00:00" startingAt="2026-10-05T09:00" calendar="br" when="NextOrSameBusinessDay"
+         executable="pwsh" arguments='scripts/hello.ps1 -Message "Two weeks have passed"' />
+
     <!-- Weekends and holidays only -->
     <Job id="maintenance" cron="0 3 * * *" calendar="br" when="NonBusinessDay" executable="pwsh"
          arguments='scripts/hello.ps1 -Message "Maintenance on a non-business day"' />

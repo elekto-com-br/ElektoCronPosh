@@ -6,7 +6,7 @@
 
 $script:CronCalendarVersion = [version]'0.1.1'
 
-# How far from the day of the cron expression the next, or the previous, business day is looked for
+# How far from the day of the cron expression, or of the interval, the next, or the previous, business day is looked for
 $script:CronMoveLimit = 31
 
 function Get-CronWorkdayCalendar {
@@ -66,15 +66,15 @@ function Test-CronJobCondition {
 function Test-CronMovedDay {
     <#
     .SYNOPSIS
-    Whether a day of the cron expression lands on the given one, with NextOrSameBusinessDay or
+    Whether a day of the cron expression, or of the interval, lands on the given one, with NextOrSameBusinessDay or
     PreviousOrSameBusinessDay. Answers as Test-CronJobDay does.
     #>
     param([Parameter(Mandatory)]$Job, [Parameter(Mandatory)][datetime]$Date)
 
-    # Only the nearest day of the expression can: one further away would have to go past it
+    # Only the nearest of those days can: one further away would have to go past it
     $step = $Job.When -eq 'NextOrSameBusinessDay' ? -1 : 1
     $origin = $Date
-    for ($i = 0; -not (Test-CronDate -Cron $Job.CronExpression -Date $origin); $i++) {
+    for ($i = 0; -not (Test-CronJobDate -Job $Job -Date $origin); $i++) {
         if ($i -eq $script:CronMoveLimit) { return }
         $origin = $origin.AddDays($step)
     }
@@ -99,7 +99,7 @@ function Test-CronJobDay {
     Whether the job runs on the given day, whatever the time.
 
     .DESCRIPTION
-    The cron expression gives a day; the calendar accepts it, refuses it or moves the run to a business day;
+    The cron expression, or the interval, gives a day; the calendar accepts it, refuses it or moves the run to a business day;
     and addDays or addBusinessDays count from there. This goes the other way, from the day of the run to that
     of the expression.
 
@@ -117,6 +117,6 @@ function Test-CronJobDay {
     }
 
     if ($Job.When -in 'NextOrSameBusinessDay', 'PreviousOrSameBusinessDay') { return Test-CronMovedDay -Job $Job -Date $day }
-    if (-not (Test-CronDate -Cron $Job.CronExpression -Date $day)) { return }
+    if (-not (Test-CronJobDate -Job $Job -Date $day)) { return }
     Test-CronJobCondition -Job $Job -Date $day
 }

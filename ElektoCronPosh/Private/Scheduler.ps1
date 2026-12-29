@@ -252,7 +252,7 @@ function Select-CronDispatch {
 
     if ($from -le $Current) { $JobState.LastEvaluated = Format-CronTime $Current $script:CronStamp }
 
-    # What the cron expression started stops here; what a person asked for goes on
+    # What the schedule started stops here; what a person asked for goes on
     if (-not $Job.Enabled -and -not $JobState.Pending.RequestedBy) { $JobState.Remove('Pending') }
 
     $runs = if ($Job.Enabled -and $from -le $Current) { Find-CronRun -Job $Job -From $from -To $Current }

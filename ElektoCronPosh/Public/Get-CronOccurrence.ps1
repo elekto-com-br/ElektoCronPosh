@@ -3,8 +3,8 @@
 Lists when the jobs will run in a period, with the calendars already applied.
 
 .DESCRIPTION
-This is the way to check a schedule before putting it in production: the cron expression and the
-calendar condition of each job are evaluated for every day of the period, without starting anything.
+This is the way to check a schedule before putting it in production: the cron expression, or the interval, and
+the calendar condition of each job are evaluated for every day of the period, without starting anything.
 
 A job whose calendar does not cover the period raises a warning, and the dates it does not cover are
 left out. So are the jobs of an included file that is missing or invalid.
@@ -85,19 +85,17 @@ function Get-CronOccurrence {
                 continue
             }
 
-            foreach ($hour in $job.CronExpression.HourList) {
-                foreach ($minute in $job.CronExpression.MinuteList) {
-                    $time = $day.AddHours($hour).AddMinutes($minute)
-                    if ($time -lt $from -or $time -gt $End) { continue }
-                    $occurrences.Add([pscustomobject]@{
-                            PSTypeName = 'ElektoCron.Occurrence'
-                            Time       = $time
-                            DayOfWeek  = $time.DayOfWeek
-                            Id         = $job.Id
-                            Condition  = $job.Condition
-                            Command    = $job.Command
-                        })
-                }
+            foreach ($minute in Get-CronDayTime $job $day) {
+                $time = $day.AddMinutes($minute)
+                if ($time -lt $from -or $time -gt $End) { continue }
+                $occurrences.Add([pscustomobject]@{
+                        PSTypeName = 'ElektoCron.Occurrence'
+                        Time       = $time
+                        DayOfWeek  = $time.DayOfWeek
+                        Id         = $job.Id
+                        Condition  = $job.Condition
+                        Command    = $job.Command
+                    })
             }
         }
     }

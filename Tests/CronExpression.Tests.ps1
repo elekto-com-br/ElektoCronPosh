@@ -25,6 +25,11 @@ Describe 'ConvertFrom-CronExpression' {
         @{ Expression = '0 0 * * 5-1'; Field = 'DaysOfWeek'; Expected = 0, 1, 5, 6 }
         @{ Expression = '0 0 * * MON-FRI'; Field = 'DaysOfWeek'; Expected = 1, 2, 3, 4, 5 }
         @{ Expression = '0 0 * * */2'; Field = 'DaysOfWeek'; Expected = 0, 2, 4, 6 }
+        # The longest steps that still match twice
+        @{ Expression = '*/59 * * * *'; Field = 'Minutes'; Expected = 0, 59 }
+        @{ Expression = '5/54 * * * *'; Field = 'Minutes'; Expected = 5, 59 }
+        @{ Expression = '0 */23 * * *'; Field = 'Hours'; Expected = 0, 23 }
+        @{ Expression = '0 0 * * 5-1/3'; Field = 'DaysOfWeek'; Expected = 1, 5 }
     ) {
         InModuleScope ElektoCronPosh -Parameters @{ Expression = $Expression; Field = $Field; Expected = $Expected } {
             $cron = ConvertFrom-CronExpression $Expression
@@ -68,6 +73,21 @@ Describe 'ConvertFrom-CronExpression' {
         @{ Expression = '* * * 13 *'; Message = '*month*' }
         @{ Expression = '* * * * 8'; Message = '*day of week*' }
         @{ Expression = '*/0 * * * *'; Message = '*step*' }
+        # Steps that only match once
+        @{ Expression = '*/60 * * * *'; Message = "*minute field '*/60': the step 60 does not fit between 0 and 59, so only 0 would ever match. Write 0, which is the same." }
+        @{ Expression = '/90 * * * *'; Message = '*only 0 would ever match. For a run every 90 minutes, use every="01:30:00" and startingAt instead of cron.' }
+        @{ Expression = '0,*/90 * * * *'; Message = '*the step 90 does not fit*' }
+        @{ Expression = '0-30/45 * * * *'; Message = '*the step 45 does not fit between 0 and 30, so only 0 *every 45 minutes*' }
+        @{ Expression = '45/20 * * * *'; Message = '*the step 20 does not fit between 45 and 59, so only 45 *' }
+        @{ Expression = '0 */24 * * *'; Message = "*hour field*Write 0, which is the same." }
+        @{ Expression = '0 */36 * * *'; Message = '*every 36 hours, use every="1.12:00:00"*' }
+        @{ Expression = '0 0 */31 * *'; Message = '*day of month field*Write 1, which is the same.' }
+        @{ Expression = '0 0 */45 * *'; Message = '*every 45 days, use every="45.00:00:00"*' }
+        @{ Expression = '0 0 */9999 * *'; Message = '*only 1 would ever match.' }
+        @{ Expression = '0 0 1 */12 *'; Message = '*month field*Write 1, which is the same.' }
+        @{ Expression = '0 0 1 */18 *'; Message = '*month field*only 1 would ever match.' }
+        @{ Expression = '0 0 * * */7'; Message = '*day of week field*between 0 and 6*Write 0, which is the same.' }
+        @{ Expression = '0 0 * * */14'; Message = '*every 14 days, use every="14.00:00:00"*' }
         @{ Expression = '30-10 * * * *'; Message = '*reversed*' }
         @{ Expression = '1,,2 * * * *'; Message = '*empty*' }
         @{ Expression = '* * * FOO *'; Message = "*'FOO' not recognized*" }
@@ -130,7 +150,7 @@ Describe 'Test-CronTime' {
         }
     }
 
-    It 'knows that <_> never comes' -ForEach '0 9 */31 * MON#2', '0 9 31 2 *' {
+    It 'knows that <_> never comes' -ForEach '0 9 */30 * MON#2', '0 9 31 2 *' {
         InModuleScope ElektoCronPosh -Parameters @{ Expression = $_ } { Test-CronEver (ConvertFrom-CronExpression $Expression) | Should -BeFalse }
     }
 

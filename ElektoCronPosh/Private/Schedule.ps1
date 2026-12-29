@@ -300,6 +300,7 @@ function Read-CronJob {
         if ($node.Attribute('cron')) {
             try { $cron = ConvertFrom-CronExpression -Expression $cronText } catch { Add-CronProblem $Problems $node $_.Exception.Message }
         }
+        $interval = Read-CronInterval -Node $node -Problems $Problems
 
         $executableName = Get-CronAttribute $node 'executable'
         $executable = if ($executableName) { $Executables[$executableName] }
@@ -360,6 +361,13 @@ function Read-CronJob {
             }
         }
 
+        # The job may run on a day other than that of the cron expression, or of the interval
+        $movesDay = $addDays -or $addBusinessDays -or ($calendarNames.Count -gt 0 -and $when -in 'NextOrSameBusinessDay', 'PreviousOrSameBusinessDay')
+        if ($movesDay -and $interval.Every -and -not (Test-CronWholeDay $interval.Every)) {
+            $mover = if ($addDays) { 'addDays' } elseif ($addBusinessDays) { 'addBusinessDays' } else { "when=`"$when`"" }
+            Add-CronProblem $Problems $node "$mover takes the run to another day, at the same time, and needs an every in whole days, such as 14.00:00:00."
+        }
+
         $condition = @(
             if ($calendarNames.Count -gt 0) {
                 $businessDayOfMonth ? "BusinessDayOfMonth=$businessDayOfMonth($($calendarNames -join ','))" : "$when($($calendarNames -join ','))"
@@ -379,6 +387,8 @@ function Read-CronJob {
             DisabledSince      = $null
             DisabledBy         = $null
             Cron               = $cronText
+            Every              = $interval.Every
+            StartingAt         = $interval.StartingAt
             Condition          = $condition
             Command            = (@($executable.Path, $allArguments) | Where-Object { $_ }) -join ' '
             Description        = Get-CronAttribute $node 'description'
@@ -403,8 +413,7 @@ function Read-CronJob {
             BusinessDayOfMonth = $businessDayOfMonth
             AddDays            = $addDays
             AddBusinessDays    = $addBusinessDays
-            # The job may run on a day other than that of the cron expression
-            MovesDay           = $addDays -or $addBusinessDays -or ($calendarNames.Count -gt 0 -and $when -in 'NextOrSameBusinessDay', 'PreviousOrSameBusinessDay')
+            MovesDay           = $movesDay
         }
     }
 }

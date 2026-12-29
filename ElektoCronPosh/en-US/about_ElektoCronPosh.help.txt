@@ -2,7 +2,7 @@ TOPIC
     about_ElektoCronPosh
 
 SHORT DESCRIPTION
-    A small job scheduler driven by one XML file with cron expressions.
+    A small job scheduler driven by one XML file with cron expressions and intervals.
 
 LONG DESCRIPTION
     The Windows Task Scheduler, cron or systemd calls Invoke-CronScheduler every few minutes. Each call
@@ -40,6 +40,8 @@ LONG DESCRIPTION
              arguments="Send-Report.ps1" />
         <Job id="month-close" cron="0 20 * * *" calendar="br" businessDayOfMonth="-1" executable="pwsh"
              arguments="Close-Month.ps1" maxDelay="04:00:00" />
+        <Job id="fortnightly" every="14.00:00:00" startingAt="2027-01-04T09:00" executable="pwsh"
+             arguments="Send-Summary.ps1" />
         <Job id="paused" cron="@daily" executable="robocopy" arguments="A B /MIR" enabled="false" />
       </Jobs>
     </Schedule>
@@ -104,7 +106,9 @@ LONG DESCRIPTION
 
     Job
       id                 Required
-      cron               Required
+      cron               When it runs. Either this or every is required
+      every              A duration: how often it runs. In whole minutes, up to 366 days. Needs startingAt
+      startingAt         The first run of an every, as yyyy-MM-ddTHH:mm, by the local clock
       executable         Required. The name of an Executable
       arguments          Arguments of the job
       enabled            With false, it only runs when asked for. Default: true
@@ -127,6 +131,10 @@ LONG DESCRIPTION
     Each field takes *, a value, a list (1,3,5), a range (1-5) and a step (*/10, 0-30/5). There is no field
     for seconds.
 
+    A step that only matches once is an error: */90 in the minutes would run every hour, and not every 90
+    minutes. A step starts over with its field: 0 */7 * * * runs at 0, 7, 14, 21 and again at 0. For a true
+    interval, use every.
+
     @hourly   0 * * * *    Every hour, at minute 0
     @daily    0 0 * * *    Every day at 00:00
     @weekly   0 0 * * 0    Sunday at 00:00
@@ -141,10 +149,23 @@ LONG DESCRIPTION
 
     Times are local. A job starts at the first call of the scheduler after its time.
 
+  INTERVALS
+
+    Every 90 minutes
+      every="01:30:00" startingAt="2027-01-04T00:00"
+    Every other Monday, or on the next business day
+      every="14.00:00:00" startingAt="2027-01-04T09:00" calendar="br" when="NextOrSameBusinessDay"
+
+    The runs are startingAt, startingAt + every, startingAt + 2 x every and so on, by the local clock. They are
+    never counted from the last run, so a late run, a missed one or a restart does not push the others.
+    Changing startingAt or every moves all of them.
+
+    NextOrSameBusinessDay, PreviousOrSameBusinessDay, addDays and addBusinessDays need an every in whole days.
+
   WHICH DAY, WITH A CALENDAR
 
-    The cron expression gives a day, then the calendar (when) accepts, refuses or moves it, and then addDays or
-    addBusinessDays count from there. The time is always that of the cron expression.
+    The cron expression, or the interval, gives a day, then the calendar (when) accepts, refuses or moves it, and
+    then addDays or addBusinessDays count from there. The time never changes.
 
     The second Wednesday of the month, or the next business day
       cron="0 9 * * WED#2" calendar="br" when="NextOrSameBusinessDay"

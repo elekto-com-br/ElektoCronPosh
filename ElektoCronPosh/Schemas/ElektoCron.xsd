@@ -53,6 +53,13 @@
     </xs:restriction>
   </xs:simpleType>
 
+  <xs:simpleType name="LocalTime">
+    <xs:annotation><xs:documentation>a date and time as yyyy-MM-ddTHH:mm, such as 2027-01-04T09:00, by the local clock and without a time zone</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:token">
+      <xs:pattern value="[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:00)?"/>
+    </xs:restriction>
+  </xs:simpleType>
+
   <xs:simpleType name="Cron">
     <xs:annotation><xs:documentation>five fields (minute hour day month day-of-week), such as 0 22 * * 1-5, or one of @hourly, @daily, @weekly, @monthly and @yearly</xs:documentation></xs:annotation>
     <xs:restriction base="xs:token">
@@ -382,13 +389,30 @@
                   <xs:attribute name="id" type="Name" use="required">
                     <xs:annotation><xs:documentation>Unique, whatever the case, among all the files of the schedule.</xs:documentation></xs:annotation>
                   </xs:attribute>
-                  <xs:attribute name="cron" type="Cron" use="required">
+                  <xs:attribute name="cron" type="Cron">
                     <xs:annotation>
                       <xs:documentation>
                         When the job runs, in the local time of the machine: minute hour day month day-of-week.
+                        A job has either this or every.
                         When both the day and the day of week are given, one of them is enough, as in cron.
                         The day of week also takes WED#2, the second Wednesday of the month, and FRIL, the last
                         Friday.
+                      </xs:documentation>
+                    </xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="every" type="Duration">
+                    <xs:annotation>
+                      <xs:documentation>
+                        In place of cron, for the intervals it cannot say, such as 01:30:00 for every 90 minutes or
+                        14.00:00:00 for every other week. In whole minutes, up to 366 days. Needs startingAt.
+                      </xs:documentation>
+                    </xs:annotation>
+                  </xs:attribute>
+                  <xs:attribute name="startingAt" type="LocalTime">
+                    <xs:annotation>
+                      <xs:documentation>
+                        The first run of a job with every, in the local time of the machine. The others are counted
+                        from it, and never from the last run, so changing it moves them all.
                       </xs:documentation>
                     </xs:annotation>
                   </xs:attribute>
@@ -435,7 +459,8 @@
                   <xs:attribute name="when" type="When">
                     <xs:annotation>
                       <xs:documentation>
-                        What the calendar does with the day of the cron expression. BusinessDay, when omitted.
+                        What the calendar does with the day of the cron expression, or of the interval.
+                        BusinessDay, when omitted.
                         BusinessDay: the job only runs if it is a business day.
                         NextOrSameBusinessDay, PreviousOrSameBusinessDay: if it is not, the run moves to the next,
                         or to the previous, one.
@@ -457,8 +482,8 @@
                   <xs:attribute name="addDays" type="DayCount">
                     <xs:annotation>
                       <xs:documentation>
-                        Runs so many days after the day that the cron expression and the calendar give, or before
-                        it when negative. Any day counts, business day or not.
+                        Runs so many days after the day that the cron expression, or the interval, and the
+                        calendar give, or before it when negative. Any day counts, business day or not.
                       </xs:documentation>
                     </xs:annotation>
                   </xs:attribute>

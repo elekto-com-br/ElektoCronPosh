@@ -22,7 +22,7 @@ function New-ShellJob {
     param([string]$Id, [string]$Windows, [string]$Unix, [string]$Attributes = '')
 
     $command = if ($IsWindows) { $Windows } else { '"' + $Unix.Replace('"', '\"') + '"' }
-    $cron = if ($Attributes -match '\bcron=') { '' } else { 'cron="* * * * *"' }
+    $cron = if ($Attributes -match '\b(cron|every)=') { '' } else { 'cron="* * * * *"' }
     '<Job id="{0}" {3} executable="shell" arguments="{1}" {2} />' -f $Id, [Security.SecurityElement]::Escape($command), $Attributes, $cron
 }
 

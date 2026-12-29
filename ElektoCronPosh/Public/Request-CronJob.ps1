@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Asks the scheduler to run a job at its next call, whatever the cron expression says.
+Asks the scheduler to run a job at its next call, whatever its cron expression or its interval says.
 
 .DESCRIPTION
 The job runs under the account of the scheduler, as any other run: with the same command, timeout, retries,

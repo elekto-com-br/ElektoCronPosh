@@ -266,7 +266,8 @@ the log says why. A schedule without calendars does not need it. See
 | Attribute | Default | Meaning |
 | --- | --- | --- |
 | `id` | (required) | Unique identifier, whatever the case, used in the log, in the state and in the commands |
-| `cron` | (required) | When it runs; see [Cron Expressions](#cron-expressions) |
+| `cron` | (this or `every`) | When it runs; see [Cron Expressions](#cron-expressions) |
+| `every`, `startingAt` | (these or `cron`) | How often it runs, and the first time; see [Intervals](#intervals) |
 | `executable` | (required) | Short name of an `Executable` |
 | `arguments` | | Arguments of the job, after those of the executable |
 | `enabled` | `true` | False keeps the scheduler from starting it, unless [asked to](#turning-a-job-off-and-running-it-now) |
@@ -338,6 +339,14 @@ Five fields: minute, hour, day of month, month and day of week.
 
 Sunday is `0` or `7`, and a range of days of the week can wrap around (`5-1` is Friday to Monday).
 
+**A step that only matches once is an error.** `*/90` in the minutes does not mean every 90 minutes: the field ends
+at 59, so only 0 matches, and cron would run the job every hour. The message says what to write instead: an
+[interval](#intervals), or `0`, which is what `*/60` comes to.
+
+A step also starts over with its field. `0 */7 * * *` runs at 0, 7, 14 and 21, and again at 0, three hours later;
+`0 2 */3 * *` runs on the 31st and on the 1st. That is how cron works, so it is accepted, but `Test-CronSchedule`
+warns about it.
+
 The macros are those of cron, and all of them start at the first minute of the period:
 
 | Macro | Same as | When |
@@ -362,6 +371,32 @@ month without a fifth Friday has no `FRI#5`.
 Times are those of the local clock of the machine. A time that the clock skips, at the start of daylight
 saving time, runs at the first call after the jump; one that happens twice, at the end of it, runs once.
 
+## Intervals
+
+For what cron cannot say, because its fields start over at each hour, day or month: every 90 minutes, every 3 days
+without starting over on the 1st, every other Monday. Give the job `every` and `startingAt`, in place of `cron`:
+
+```xml
+<!-- Every 7 hours and 45 minutes: in 31 weeks, it goes through every quarter of an hour of the week -->
+<Job id="speed-test" every="07:45:00" startingAt="2027-01-04T00:00" ... />
+
+<!-- Every other Monday, at 9 AM, or on the next business day -->
+<Job id="fortnightly" every="14.00:00:00" startingAt="2027-01-04T09:00" calendar="br" when="NextOrSameBusinessDay" ... />
+```
+
+- `every` is a duration, `hh:mm:ss` or `d.hh:mm:ss`, in whole minutes, from one minute to 366 days.
+- `startingAt` is the first run, as `yyyy-MM-ddTHH:mm`, by the local clock. Nothing runs before it.
+- **The runs are always counted from `startingAt`**, and never from the last run: a late run, a missed one or a
+  restart does not push the others. It also means that changing `startingAt`, or `every`, moves all of them.
+- The rest is as with cron: `maxDelay`, several late runs merged into one, `Get-CronOccurrence` to see the dates.
+- The count is by the local clock, so every 14 days at 9 AM is still at 9 AM after daylight saving time begins; one
+  of the intervals is then an hour shorter, and another one, when it ends, an hour longer.
+- With a calendar, any interval can be restricted to some days, as in every 2 hours, on business days only. What
+  takes the run to another day (`NextOrSameBusinessDay`, `PreviousOrSameBusinessDay`, `addDays` and
+  `addBusinessDays`) needs an `every` in whole days. Only that run moves, and not the ones after it.
+
+They need version 1.1.0; the one before it refuses the file. So update the module first, and then the schedule.
+
 ## Calendars and Business Days
 
 They need the [ElektoCalendarPosh](https://github.com/elekto-com-br/ElektoCalendarPosh) module, which does all
@@ -380,7 +415,8 @@ One `yyyy-MM-dd` date per line; the rest of the line is a free description and `
 Weekends need not be listed. The complete sample comes with the Brazilian national holidays of 2026 and 2027,
 in [`br-national.txt`](ElektoCronPosh/Examples/complete/calendars/br-national.txt).
 
-The cron expression gives the day, and `when` says what the calendar does with it:
+The cron expression, or the [interval](#intervals), gives the day, and `when` says what the calendar does
+with it:
 
 | `when` | The job runs | With `0 9 * * FRI`, in the week of Friday, 2026-12-25 |
 | --- | --- | --- |
@@ -392,7 +428,8 @@ The cron expression gives the day, and `when` says what the calendar does with i
 | `DayAfterBusinessDay` | only if the day before it was a business day | Fri, Dec 25 |
 
 Then `addDays` runs the job so many days after the day found, or before it, with a negative number; and
-`addBusinessDays` does the same, counting only business days. The time is always that of the cron expression.
+`addBusinessDays` does the same, counting only business days. The time is always that of the cron expression, or of
+the interval.
 
 | When the job runs | `cron` | and |
 | --- | --- | --- |
@@ -409,7 +446,7 @@ Then `addDays` runs the job so many days after the day found, or before it, with
 Christmas, so the previous business day is Thursday, the 24th: with `addDays="1"` the job runs on Friday, the
 25th, and with `addBusinessDays="1"`, on Monday, the 28th.
 
-If two days of the expression land on the same one, as a Saturday and a Sunday moved to Monday, the job runs
+If two of those days land on the same one, as a Saturday and a Sunday moved to Monday, the job runs
 once. A move can end in another month. `addDays` needs no calendar.
 
 `DayAfterBusinessDay` is for the morning jobs that process the previous day: it runs on the day after each
@@ -525,8 +562,8 @@ Get-CronJob D:\Jobs\schedule.xml
 ```
 
 ```text
-Id         Cron       Condition                 LastRun          LastResult NextRun
---         ----       ---------                 -------          ---------- -------
+Id         Schedule   Condition                 LastRun          LastResult NextRun
+--         --------   ---------                 -------          ---------- -------
 heartbeat  @hourly                              2026-12-18 16:00 Succeeded  2026-12-18 17:00
 end-of-day 0 22 * * * BusinessDay(br)           2026-12-17 22:00 Timeout    2026-12-18 22:00
 month-end  0 20 * * * BusinessDayOfMonth=-1(br) 2026-11-30 20:00 Succeeded  2026-12-31 20:00
@@ -577,9 +614,9 @@ says who asked.
   keeps its `id`. A run in progress goes on, and what came due in the meantime is not made up for, even if the
   scheduler was not called. `Get-CronJob` and `Get-CronStatus` show the jobs that are off, since when and by
   whom. What the file turns off, with `enabled="false"`, only the file turns on.
-- **A request** does not look at the cron expression, at the calendar or at whether the job is off. If the job
-  is due at the same call, one run serves for both. If the previous run has not ended, the request waits for it.
-  One that could not be served within an hour is dropped, and the log and the history say so.
+- **A request** does not look at the cron expression or the interval, at the calendar or at whether the job is
+  off. If the job is due at the same call, one run serves for both. If the previous run has not ended, the request
+  waits for it. One that could not be served within an hour is dropped, and the log and the history say so.
 - From there on it is a run like any other, with its timeout, retries, log, history and `OnFailure`.
 
 `Invoke-CronJob` is another thing: it runs the job right there, and waits for it. It is for trying a schedule
@@ -772,6 +809,10 @@ Each one has full help: `Get-Help Invoke-CronJob -Full`.
 
 The format of the schedule file and the commands only change in compatible ways within a major version. The
 files in the `stateDirectory` are internal: read them through the commands.
+
+There was one exception. Version 1.1.0 refuses the steps that only match once, such as `*/60` and `*/90`, which 1.0.0
+accepted. Before updating a scheduler that is in use, bring the new version to another folder, with
+`Save-PSResource`, and run its `Test-CronSchedule` on the schedule.
 
 ## Security
 

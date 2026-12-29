@@ -17,7 +17,7 @@ its time, with the same command, timeout, retries and log as the scheduled run.
   ELEKTOCRON_ATTEMPT and ELEKTOCRON_DEADLINE, the local time when this attempt will be killed.
 - History: the end of the run goes to the history (see Get-CronHistory).
 
-A manual run ignores the cron expression, the calendar condition and whether the job is enabled: running
+A manual run ignores the cron expression or the interval, the calendar condition and whether the job is enabled: running
 by hand is the decision of whoever ran it. For the same reason, its failure does not trigger OnFailure. It
 has to be done by the account that runs the scheduler, if there is one already. From any other account, ask
 the scheduler for a run with Request-CronJob.

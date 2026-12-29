@@ -16,7 +16,9 @@ comes out as a warning, but does not make the result $false:
 - calendars that stop covering the dates within CalendarWarningDays days;
 - cron expressions that never match, such as the 31st of February, and a schedule without jobs;
 - cron expressions with both the day of month and the day of week: as in cron, a day that matches one of them
-  is enough, and not everybody expects that.
+  is enough, and not everybody expects that;
+- cron expressions with a step that does not come out even, such as every 7 hours: as in cron, the field starts
+  over at midnight, 3 hours after the last run of the day. For a true interval, use every.
 
 It is therefore fit for a build pipeline, on a machine without the programs of the jobs. Run it on the
 target machine too, after generating the schedule of the environment.
@@ -109,7 +111,8 @@ function Test-CronSchedule {
             Write-Warning ("A maxDelay under $([int]$script:CronUsualInterval.TotalMinutes) minutes needs a scheduler called more often than that (every " +
                 "$([int]$script:CronUsualInterval.TotalMinutes) minutes is the usual); otherwise, runs are missed every day. Jobs: $(& $describe $hurried).")
         }
-        foreach ($job in $schedule.Jobs) {
+        foreach ($job in $schedule.Jobs | Where-Object CronExpression) {
+            foreach ($uneven in Get-CronUnevenStep $job.Cron) { Write-Warning "Job '$($job.Id)': $uneven" }
             if (-not (Test-CronEver $job.CronExpression)) {
                 Write-Warning "Job '$($job.Id)': it never runs, because no month in '$($job.Cron)' has those days."
             }

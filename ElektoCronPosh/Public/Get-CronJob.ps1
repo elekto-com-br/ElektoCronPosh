@@ -4,8 +4,9 @@ Lists the jobs of the schedule: what they are, how the last run went and when th
 
 .DESCRIPTION
 Reads and validates the schedule, including the files it includes, and returns one object per job, with
-the executable resolved, the defaults applied and the relative paths made absolute. Along with them:
+the executable resolved, the defaults applied and the relative paths made absolute. Among the rest:
 
+- Cron, or Every and StartingAt: when it runs. In the table, both are under Schedule.
 - LastRun, LastResult, LastExitCode and LastSucceeded: the last run. LastResult is Succeeded or the
   reason of the failure: ExitCode, Timeout, NotStarted, Interrupted, Missed or Calendar.
 - NextRun: the next time the job is due, with the calendar applied. Empty if the job is disabled, if it
