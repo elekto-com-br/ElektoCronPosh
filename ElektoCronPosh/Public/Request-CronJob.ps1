@@ -13,6 +13,8 @@ scheduler.
 - The calendar does not matter, and neither does the job being disabled: asking is a decision.
 - If the job is due at that same call, one run serves for both.
 - If the previous run has not ended, the request waits for it, unless the job has allowOverlap.
+- If the machine has just started, and the schedule has a waitAfterBoot, the request waits for the end of it, and a
+  warning says until when.
 - A request that could not be served within an hour, because the scheduler was not called or the previous run
   took longer, is dropped: the log says so, and the history has it as Skipped, with the reason Expired.
 
@@ -66,8 +68,12 @@ function Request-CronJob {
     }
     if (-not $requests) { return }
 
+    $now = Get-Date
     $lastCall = try { (Read-CronState $schedule).LastCall } catch { $null }
-    if (-not $lastCall -or (Get-Date) - $lastCall -gt $script:CronUsualSilence) {
+    if ($waitEnd = Get-CronWaitEnd $schedule $now) {
+        Write-Warning "The machine has just started, and nothing runs before $(Format-CronTime $waitEnd 'yyyy-MM-dd HH:mm:ss') (waitAfterBoot). The request waits for the first call after that."
+    }
+    elseif (-not $lastCall -or (Get-CronSilence $schedule $lastCall $now) -gt $script:CronUsualSilence) {
         $when = if ($lastCall) { "was last called at $(Format-CronTime $lastCall)" } else { 'does not seem to have been called yet' }
         Write-Warning "The scheduler $when. The request waits for its next call, for an hour at most."
     }

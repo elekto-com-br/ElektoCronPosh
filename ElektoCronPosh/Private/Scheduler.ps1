@@ -3,6 +3,9 @@
 # The order matters: first it decides what to start, then saves that decision, and only then starts. A
 # call that dies in between leaves in the state what it meant to start, and the next one finishes it; a
 # call that cannot save starts nothing, instead of starting the same job again at every call.
+#
+# While the machine has not been up for the waitAfterBoot of the schedule, a call does none of that, and writes
+# nothing: the disk of the log and of the state may be what is not ready.
 
 # How far the clock can go back before it counts as having been wrong
 $script:CronClockSlack = [timespan]::FromHours(2)
@@ -15,7 +18,9 @@ $script:CronAbsence = [timespan]::FromHours(1)
 
 function Invoke-CronSchedulerTick {
     [CmdletBinding(SupportsShouldProcess)]
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Now)
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Now,
+        # For how long the machine has been up; $null in a simulation, where there is no boot to wait after
+        [AllowNull()][Nullable[timespan]]$Uptime)
 
     try {
         $schedule = Import-CronSchedule -Path $Path
@@ -28,6 +33,12 @@ function Invoke-CronSchedulerTick {
     }
     $schedule.DryRun = [bool]$WhatIfPreference
 
+    if ($null -ne $Uptime -and $Uptime -lt $schedule.WaitAfterBoot) {
+        # Not a warning: cron would send it by email, at every call
+        Write-Verbose "The machine has been up for $([Math]::Floor($Uptime.TotalMinutes)) minute(s): nothing starts before $($schedule.WaitAfterBoot) (waitAfterBoot)."
+        return
+    }
+
     $notices = [Collections.Generic.List[object]]::new()
     $failure = $null
     $lock = $null
@@ -39,7 +50,7 @@ function Invoke-CronSchedulerTick {
                 return
             }
         }
-        Invoke-CronDispatch -Schedule $schedule -Now $Now -Notices $notices
+        Invoke-CronDispatch -Schedule $schedule -Now $Now -Uptime $Uptime -Notices $notices
     }
     catch {
         Write-CronLog -Schedule $schedule -Level ERROR -Message "The call of the scheduler failed. $(Get-CronErrorMessage $_)"
@@ -57,7 +68,7 @@ function Invoke-CronSchedulerTick {
 function Invoke-CronDispatch {
     # What the call does while it has the lock
     [CmdletBinding(SupportsShouldProcess)]
-    param([Parameter(Mandatory)]$Schedule, [Parameter(Mandatory)][datetime]$Now,
+    param([Parameter(Mandatory)]$Schedule, [Parameter(Mandatory)][datetime]$Now, [AllowNull()][Nullable[timespan]]$Uptime,
         [Parameter(Mandatory)][AllowEmptyCollection()][Collections.Generic.List[object]]$Notices)
 
     $state = Read-CronState $Schedule
@@ -83,6 +94,11 @@ function Invoke-CronDispatch {
         else { "The minutes up to $(Format-CronTime $lastCall) were already evaluated, and nothing starts until then." }
         Write-CronLog -Schedule $Schedule -Level WARN -Message "The clock went back: the previous call was at $(Format-CronTime $lastCall), and now it is $(Format-CronTime $current). $consequence"
         $lastCall = $null
+    }
+    $wait = $Schedule.WaitAfterBoot
+    if ($wait -gt [timespan]::Zero -and $null -ne $Uptime -and $lastCall -and $lastCall -lt (Get-CronMinute ($Now - $Uptime + $wait))) {
+        Write-CronLog -Schedule $Schedule -Message ("First call after the machine started, $([Math]::Floor($Uptime.TotalMinutes)) minutes ago: " +
+            "waitAfterBoot is $wait. The previous one was at $(Format-CronTime $lastCall).")
     }
 
     if ($Schedule.DryRun) {

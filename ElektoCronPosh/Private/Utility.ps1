@@ -111,6 +111,29 @@ function Get-CronMinute {
     [datetime]::new($Time.Year, $Time.Month, $Time.Day, $Time.Hour, $Time.Minute, 0)
 }
 
+function Get-CronUptime {
+    # For how long the machine has been up. And not when it started, which depends on the clock being right
+    [timespan]::FromMilliseconds([Environment]::TickCount64)
+}
+
+function Get-CronWaitEnd {
+    # When the waitAfterBoot of the schedule ends; $null if it is over, or if there is none
+    param([Parameter(Mandatory)]$Schedule, [Parameter(Mandatory)][datetime]$Now)
+
+    $left = $Schedule.WaitAfterBoot - (Get-CronUptime)
+    if ($left -gt [timespan]::Zero) { $Now + $left } else { $null }
+}
+
+function Get-CronSilence {
+    # For how long the scheduler could have been called, and was not. The time the machine was off, and that of the
+    # waitAfterBoot, do not count
+    param([Parameter(Mandatory)]$Schedule, [Parameter(Mandatory)][datetime]$LastCall, [Parameter(Mandatory)][datetime]$Now)
+
+    $silence = $Now - $LastCall
+    $able = (Get-CronUptime) - $Schedule.WaitAfterBoot
+    $silence -lt $able ? $silence : $able
+}
+
 function Get-CronAccount {
     if ($IsWindows) { return [Security.Principal.WindowsIdentity]::GetCurrent().Name }
     [Environment]::UserName

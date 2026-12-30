@@ -13,7 +13,8 @@ one, Since when, and a Message. The reasons are:
 - Schedule: the schedule file is missing or invalid.
 - State: the state cannot be read.
 - Log: the log could not be written the last time a job was started.
-- Silent: the scheduler has not been called for longer than MaxSilence.
+- Silent: the scheduler has not been called for longer than MaxSilence. The time the machine was off does not
+  count, and neither does the waitAfterBoot of the schedule.
 - Include: an included file has been missing or invalid for longer than the maxDelay of Defaults, and its
   jobs are stopped. Until then, as during a deployment, it is only a warning.
 - ExitCode, Timeout, NotStarted, Interrupted, Missed and Calendar: the last run of the job failed, and
@@ -21,6 +22,9 @@ one, Since when, and a Message. The reasons are:
 
 Disabled has the jobs that were turned off with Disable-CronJob, since when and by whom. They are not a
 problem, but somebody may have forgotten them.
+
+WaitingUntil tells when the waitAfterBoot of the schedule ends, if the machine has just started; until then,
+nothing starts. The boot is that of the machine where this command runs.
 
 .PARAMETER Path
 The schedule file.
@@ -58,15 +62,16 @@ function Get-CronStatus {
         $problems.Add([pscustomobject]@{ PSTypeName = 'ElektoCron.Problem'; Reason = $Reason; Id = $Id; Since = $Since; Message = $Message })
     }
     $status = [ordered]@{
-        PSTypeName = 'ElektoCron.Status'
-        Path       = Get-CronFullPath $Path
-        Healthy    = $false
-        LastCall   = $null
-        Account    = $null
-        Jobs       = 0
-        Running    = @()
-        Disabled   = @()
-        Problems   = $problems
+        PSTypeName   = 'ElektoCron.Status'
+        Path         = Get-CronFullPath $Path
+        Healthy      = $false
+        LastCall     = $null
+        WaitingUntil = $null
+        Account      = $null
+        Jobs         = 0
+        Running      = @()
+        Disabled     = @()
+        Problems     = $problems
     }
 
     try {
@@ -80,6 +85,7 @@ function Get-CronStatus {
 
     # A problem found while looking is in the answer, and not in the log of the schedule
     $schedule.DryRun = $true
+    $status.WaitingUntil = Get-CronWaitEnd $schedule $now
     $status.Jobs = @($schedule.Jobs | Where-Object Enabled).Count
     $state = @{ Includes = @{} }
     try {
@@ -93,9 +99,10 @@ function Get-CronStatus {
         $status.LastCall = $state.LastCall
         $status.Account = $state.Account
         if (-not $state.LastCall) {
-            & $addProblem Silent 'The scheduler was never called.'
+            # A call during the wait leaves no trace
+            if (-not $status.WaitingUntil) { & $addProblem Silent 'The scheduler was never called.' }
         }
-        elseif ($now - $state.LastCall -gt $MaxSilence) {
+        elseif ((Get-CronSilence $schedule $state.LastCall $now) -gt $MaxSilence) {
             & $addProblem Silent "The scheduler has not been called since $(Format-CronTime $state.LastCall)." '' $state.LastCall
         }
 

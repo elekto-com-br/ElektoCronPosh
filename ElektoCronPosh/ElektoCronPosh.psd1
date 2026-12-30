@@ -1,6 +1,6 @@
 @{
     RootModule           = 'ElektoCronPosh.psm1'
-    ModuleVersion        = '1.1.0'
+    ModuleVersion        = '1.2.0'
     CompatiblePSEditions = @('Core')
     GUID                 = 'd3691a50-3652-40bd-840a-fc962c4ae88c'
     Author               = 'JP Negri'
@@ -35,6 +35,16 @@
             LicenseUri   = 'https://github.com/elekto-com-br/ElektoCronPosh/blob/main/LICENSE'
             ProjectUri   = 'https://github.com/elekto-com-br/ElektoCronPosh'
             ReleaseNotes = @'
+## 1.2.0
+
+- `waitAfterBoot`, in `Settings`, for what is not ready right after a boot, such as a disk that takes minutes to show up:
+  with `waitAfterBoot="00:10:00"`, nothing starts until the machine has been up for 10 minutes. The wait counts as delay,
+  and `Test-CronSchedule` says which jobs have a `maxDelay` too short for it. The versions before this one refuse a file
+  that has it: update the module first.
+- `Get-CronStatus` no longer says that the scheduler is `Silent` just because the machine was off: only the time since
+  the boot counts. The warning of `Request-CronJob` follows the same rule.
+- `Get-CronStatus` has `WaitingUntil`, the end of the wait, if there is one.
+
 ## 1.1.0
 
 **Check your schedules before updating.** A step that only matches once, such as `*/60` or `*/90` in the minutes, is now

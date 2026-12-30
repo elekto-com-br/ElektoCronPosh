@@ -5,7 +5,8 @@
 # clock. They are always counted from startingAt, and never from the last run: a late run does not push the
 # others, and nothing has to be kept in the state.
 #
-# Test-CronJobDate and Get-CronDayTime answer for both kinds of job, so that nobody else has to tell them apart.
+# Test-CronJobDate, Get-CronDayTime and Get-CronLongestGap answer for both kinds of job, so that nobody else has to
+# tell them apart.
 
 # The longest every
 $script:CronMaxInterval = [timespan]::FromDays(366)
@@ -89,4 +90,16 @@ function Get-CronDayTime {
     if (Test-CronWholeDay $Job.Every) { return [int]$Job.StartingAt.TimeOfDay.TotalMinutes }
     $every = [long]$Job.Every.TotalMinutes
     for ($time = Get-CronIntervalMinute $Job $Date; $time -lt 1440; $time += $every) { [int]$time }
+}
+
+function Get-CronLongestGap {
+    # The longest time from one run to the next, among the days that have them
+    param([Parameter(Mandatory)]$Job)
+
+    if ($Job.Every) { return $Job.Every }
+    $times = @(Get-CronDayTime $Job ([datetime]::MinValue))
+    # From the last one of a day to the first one of the next
+    $longest = 1440 + $times[0] - $times[-1]
+    for ($i = 1; $i -lt $times.Count; $i++) { $longest = [Math]::Max($longest, $times[$i] - $times[$i - 1]) }
+    [timespan]::FromMinutes($longest)
 }

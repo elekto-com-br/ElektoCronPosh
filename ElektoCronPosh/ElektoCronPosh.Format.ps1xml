@@ -117,6 +117,10 @@
               <ListItem><PropertyName>Path</PropertyName></ListItem>
               <ListItem><PropertyName>Healthy</PropertyName></ListItem>
               <ListItem><PropertyName>LastCall</PropertyName></ListItem>
+              <ListItem>
+                <ItemSelectionCondition><ScriptBlock>$_.WaitingUntil</ScriptBlock></ItemSelectionCondition>
+                <PropertyName>WaitingUntil</PropertyName>
+              </ListItem>
               <ListItem><PropertyName>Account</PropertyName></ListItem>
               <ListItem><PropertyName>Jobs</PropertyName></ListItem>
               <ListItem><Label>Running</Label><ScriptBlock>($_.Running | ForEach-Object { '{0} (since {1:yyyy-MM-dd HH:mm})' -f $_.Id, $_.Started }) -join [Environment]::NewLine</ScriptBlock></ListItem>

@@ -15,6 +15,8 @@ comes out as a warning, but does not make the result $false:
   the Mail of OnFailure);
 - calendars that stop covering the dates within CalendarWarningDays days;
 - cron expressions that never match, such as the 31st of February, and a schedule without jobs;
+- jobs whose maxDelay is too short for the waitAfterBoot of the schedule: a run due while the machine starts can be
+  missed;
 - cron expressions with both the day of month and the day of week: as in cron, a day that matches one of them
   is enough, and not everybody expects that;
 - cron expressions with a step that does not come out even, such as every 7 hours: as in cron, the field starts
@@ -110,6 +112,15 @@ function Test-CronSchedule {
         if ($hurried) {
             Write-Warning ("A maxDelay under $([int]$script:CronUsualInterval.TotalMinutes) minutes needs a scheduler called more often than that (every " +
                 "$([int]$script:CronUsualInterval.TotalMinutes) minutes is the usual); otherwise, runs are missed every day. Jobs: $(& $describe $hurried).")
+        }
+        if ($schedule.WaitAfterBoot -gt [timespan]::Zero) {
+            # A job that repeats within its own maxDelay always has a run to start
+            $late = $schedule.WaitAfterBoot + $script:CronUsualInterval
+            $lost = @($schedule.Jobs | Where-Object { $_.MaxDelay -lt $late -and (Get-CronLongestGap $_) -gt $_.MaxDelay } | ForEach-Object { $_.Id })
+            if ($lost) {
+                Write-Warning ("With a waitAfterBoot of $($schedule.WaitAfterBoot), and a call every $([int]$script:CronUsualInterval.TotalMinutes) minutes, a run due " +
+                    "while the machine starts can be up to $late late. That is more than the maxDelay of these jobs, and the run is missed: $(& $describe $lost).")
+            }
         }
         foreach ($job in $schedule.Jobs | Where-Object CronExpression) {
             foreach ($uneven in Get-CronUnevenStep $job.Cron) { Write-Warning "Job '$($job.Id)': $uneven" }

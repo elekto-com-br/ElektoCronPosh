@@ -28,6 +28,9 @@ $script:CronUsualInterval = [timespan]::FromMinutes(5)
 # Without a call for longer than this, the scheduler seems to have stopped
 $script:CronUsualSilence = [timespan]::FromMinutes(15)
 
+# The longest waitAfterBoot. A run asked for with Request-CronJob waits for an hour at most, and has to outlive it
+$script:CronMaxBootWait = [timespan]::FromMinutes(30)
+
 # Problems
 
 function Get-CronNodeLabel {
@@ -160,7 +163,8 @@ function Get-CronDuration {
         return $Default
     }
     if ($result -gt $Maximum) {
-        Add-CronProblem $Problems $Node "$name=`"$value`" is not valid; it can be at most $($Maximum.Days) day(s)."
+        $limit = if (Test-CronWholeDay $Maximum) { "$($Maximum.Days) day(s)" } else { "$Maximum" }
+        Add-CronProblem $Problems $Node "$name=`"$value`" is not valid; it can be at most $limit."
         return $Default
     }
     $result
@@ -519,6 +523,7 @@ function Import-CronSchedule {
     }
 
     $settings = $root.Element('Settings')
+    $waitAfterBoot = Get-CronDuration $settings 'waitAfterBoot' ([timespan]::Zero) -Maximum $script:CronMaxBootWait -Problems $problems -AllowZero
     $defaults = Read-CronDefault -Node $root.Element('Defaults') -Base $script:CronBuiltInDefaults -Problems $problems
 
     # The holiday files are only read when somebody asks about a date (see Get-CronWorkdayCalendar)
@@ -609,6 +614,7 @@ function Import-CronSchedule {
         StateDirectory   = Resolve-CronPath -Path (Get-CronAttribute $settings 'stateDirectory' 'state') -BasePath $directory
         LogRetentionDays = [int](Get-CronAttribute $settings 'logRetentionDays' 0)
         HistoryRuns      = [int](Get-CronAttribute $settings 'historyRuns' 50)
+        WaitAfterBoot    = $waitAfterBoot
         OnFailure        = $onFailure
         Defaults         = $defaults
         Calendars        = $calendars

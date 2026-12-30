@@ -206,6 +206,7 @@ Protect them accordingly.
 | `stateDirectory` | `state` | Where the scheduler keeps what it knows, in a folder named after the file |
 | `logRetentionDays` | `0` | Deletes the logs of this schedule older than this; zero keeps them all |
 | `historyRuns` | `50` | How many runs of each job `Get-CronHistory` can list |
+| `waitAfterBoot` | `00:00:00` | Nothing starts until the machine has been up for this long, 30 minutes at most; see [After a Boot](#after-a-boot) |
 
 ### OnFailure
 
@@ -494,6 +495,7 @@ each of those jobs in a `pwsh` of its own, without waiting, and ends. It takes a
   log says until when nothing starts. Beyond that, the clock is taken as having been wrong, and the
   evaluation goes on from the new time.
 - A job that does not start because of the calendar leaves a line in the log, once a day.
+- After a boot, the scheduler can [wait for the machine to be ready](#after-a-boot).
 
 **The executor** (`Invoke-CronJob`) runs the program and waits for it.
 
@@ -524,6 +526,32 @@ start on the next day.
 On Windows, the program gets `PSModulePath` without the folders that `pwsh` adds to it, so that a script of
 Windows PowerShell finds its own modules. A `pwsh` script puts them back, ahead of any folder of yours: to
 load a module from a particular folder, import it by its path.
+
+### After a Boot
+
+Right after a boot, what the jobs need may not be ready: a disk that takes minutes to show up, a network drive, a
+database that is still recovering. `waitAfterBoot` holds all the jobs for a while:
+
+```xml
+<Settings waitAfterBoot="00:10:00" />
+```
+
+Until the machine has been up for 10 minutes, a call of the scheduler reads the file and ends, without starting
+anything or writing anything, not even to the log. The first call after that catches up, as after any downtime, and
+the log says that the machine had started.
+
+- **The wait counts as delay.** A run due while the machine starts can be as late as the wait plus the interval
+  between calls, and is missed if that is more than the `maxDelay` of the job. A wait of 10 minutes, with a call every
+  five, fits in the default `maxDelay`, of 15 minutes. `Test-CronSchedule` says which jobs a longer one can hurt.
+- `Request-CronJob` says until when the request waits. `Invoke-CronJob`, by hand, does not wait, and neither does a
+  simulation with `-Now`.
+- What counts is how long the system has been up, and not the clock. Waking up from sleep or hibernation is not a
+  boot. On Windows with Fast Startup, which is on by default on desktops, neither is turning the machine off and on:
+  only a restart is. In a container, the time is usually that of the host.
+- Keep the schedule file on the system disk. The scheduler has to read it to know about the wait, and a call that
+  cannot read it fails.
+
+It needs version 1.2.0; the ones before it refuse the file. So update the module first, and then the schedule.
 
 ### The Log
 
@@ -587,6 +615,10 @@ exit ($status.Healthy ? 0 : 1)
 ```
 
 The jobs that somebody turned off are in `Disabled`, and are not a problem.
+
+The scheduler is taken as stopped after 15 minutes without a call (`-MaxSilence`). The time the machine was off does
+not count, and neither does the [wait after a boot](#after-a-boot); `WaitingUntil` says when the wait ends. The boot is
+that of the machine where the command runs.
 
 An included file that is away counts as a problem only after the `maxDelay` of `Defaults`, the same patience as
 that of `OnFailure`; until then, as during a deployment, it is a warning.

@@ -178,7 +178,7 @@
     <xs:complexType>
       <xs:all>
         <xs:element name="Settings" minOccurs="0">
-          <xs:annotation><xs:documentation>Where the schedule keeps its files, and for how long.</xs:documentation></xs:annotation>
+          <xs:annotation><xs:documentation>Where the schedule keeps its files, for how long, and how long it waits after a boot.</xs:documentation></xs:annotation>
           <xs:complexType>
             <xs:attribute name="logDirectory" type="NonEmptyString">
               <xs:annotation><xs:documentation>Directory of the daily logs. "logs", next to this file, when omitted.</xs:documentation></xs:annotation>
@@ -191,6 +191,9 @@
             </xs:attribute>
             <xs:attribute name="historyRuns" type="HistoryRuns">
               <xs:annotation><xs:documentation>How many runs of each job Get-CronHistory can list. 50 when omitted.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="waitAfterBoot" type="Duration">
+              <xs:annotation><xs:documentation>Nothing starts until the machine has been up for this long. The wait counts as delay, for the maxDelay of the jobs. At most 00:30:00; no wait when omitted.</xs:documentation></xs:annotation>
             </xs:attribute>
             <xs:anyAttribute namespace="##other" processContents="lax"/>
           </xs:complexType>

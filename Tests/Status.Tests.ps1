@@ -2,6 +2,8 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Import-Module $ModuleManifestPath -Force
     Mock -ModuleName ElektoCronPosh Start-CronJobProcess { Add-TestHistory $Schedule.Path $Job.Id $ScheduledTime -RunId $RunId; 2147483000 }
+    # The machine of the tests may have just started, and the silence is not counted from before that (see Boot.Tests.ps1)
+    Mock -ModuleName ElektoCronPosh Get-CronUptime { [timespan]::FromDays(9) }
 }
 
 Describe 'Get-CronStatus' {

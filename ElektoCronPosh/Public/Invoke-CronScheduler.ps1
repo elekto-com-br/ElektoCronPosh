@@ -17,6 +17,8 @@ in its own pwsh executor, without waiting for it, and ends.
   instance), the next call starts another one, up to three times and within maxDelay.
 - Interruption: a run whose executor died (killed, or the machine restarted) is found by the next call,
   and counts as failed.
+- Boot: with a waitAfterBoot in the schedule, nothing starts, and nothing is written, until the machine has been
+  up for that long. The first call after that catches up, and the wait counts as delay.
 - Clock: if it goes back by up to two hours (end of daylight saving time, or an adjustment), the minutes
   already evaluated are not evaluated again, and the log says until when. Beyond that, the clock is taken
   as having been wrong, and the evaluation goes on from the new time.
@@ -33,7 +35,7 @@ ends with exit code 1, which the Task Scheduler shows as the last result of the 
 The schedule file.
 
 .PARAMETER Now
-The instant to take as now. For tests and simulation.
+The instant to take as now. For tests and simulation: the waitAfterBoot of the schedule does not hold it.
 
 .PARAMETER Continuous
 Does not end: evaluates the schedule at every turn of the minute until interrupted (Ctrl+C). Meant for
@@ -72,14 +74,14 @@ function Invoke-CronScheduler {
     $fullPath = Get-CronFullPath $Path
 
     if (-not $Continuous) {
-        $instant = if ($PSBoundParameters.ContainsKey('Now')) { $Now } else { Get-Date }
-        Invoke-CronSchedulerTick -Path $fullPath -Now $instant
+        if ($PSBoundParameters.ContainsKey('Now')) { Invoke-CronSchedulerTick -Path $fullPath -Now $Now }
+        else { Invoke-CronSchedulerTick -Path $fullPath -Now (Get-Date) -Uptime (Get-CronUptime) }
         return
     }
 
     while ($true) {
         try {
-            Invoke-CronSchedulerTick -Path $fullPath -Now (Get-Date)
+            Invoke-CronSchedulerTick -Path $fullPath -Now (Get-Date) -Uptime (Get-CronUptime)
         }
         catch {
             Write-Warning (Get-CronErrorMessage $_)

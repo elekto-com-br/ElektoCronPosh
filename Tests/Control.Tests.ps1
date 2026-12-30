@@ -454,6 +454,7 @@ Describe 'Request-CronJob' {
     }
 
     It 'warns when the scheduler does not seem to be called' {
+        Mock -ModuleName ElektoCronPosh Get-CronUptime { [timespan]::FromDays(9) }
         $path = New-TestSchedule -Jobs $idle
         $warnings = $null
         Request-CronJob $path a -WarningVariable warnings -WarningAction SilentlyContinue | Out-Null

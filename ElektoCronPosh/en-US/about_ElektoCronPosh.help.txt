@@ -13,7 +13,8 @@ LONG DESCRIPTION
 
     <?xml version="1.0" encoding="utf-8"?>
     <Schedule version="1">
-      <Settings logDirectory="logs" stateDirectory="state" logRetentionDays="90" historyRuns="50" />
+      <Settings logDirectory="logs" stateDirectory="state" logRetentionDays="90" historyRuns="50"
+                waitAfterBoot="00:10:00" />
 
       <OnFailure reasons="Timeout NotStarted Interrupted Missed" repeatInterval="06:00:00">
         <Run executable="pwsh" arguments="Send-Alert.ps1" />
@@ -64,6 +65,9 @@ LONG DESCRIPTION
       stateDirectory     What the scheduler keeps between calls. Default: state
       logRetentionDays   Deletes older logs; 0 keeps them all. Default: 0
       historyRuns        Runs of each job kept for Get-CronHistory. Default: 50
+      waitAfterBoot      Nothing starts until the machine has been up for this long, at most 00:30:00. The wait
+                         counts as delay: keep the maxDelay of the jobs at the wait plus the interval between
+                         calls, at least. Default: 00:00:00
 
     OnFailure (with a Run, a Mail or both)
       reasons            Any of ExitCode Timeout NotStarted Interrupted Missed Calendar Include.
